@@ -256,6 +256,17 @@ router.all('/:clientId/admin/*', async (req, res) => {
     const endpointPath = '/admin/' + rawSubpath;
     let targetUrl = new URL(`${client.apiUrl}/api${endpointPath}`);
 
+    // Only Super Admin may delete bookings. Checked on the normalised URL so that
+    // variations such as "drivers/../bookings/:id" are caught too.
+    // To let Operations Managers delete bookings again, comment out this block.
+    if (
+      req.method === 'DELETE' &&
+      req.user.role !== 'superadmin' &&
+      /\/bookings(\/|$)/i.test(targetUrl.pathname)
+    ) {
+      return res.status(403).json({ message: 'Forbidden: Only Super Admin can delete bookings' });
+    }
+
     // First attempt
     let upstream = await fetch(targetUrl.toString(), buildFetchOptions(req, client, token));
 

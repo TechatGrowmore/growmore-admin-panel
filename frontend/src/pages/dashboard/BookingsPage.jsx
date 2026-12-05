@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useClient } from '../../context/ClientContext';
+import { useAuth } from '../../context/AuthContext';
 import Icon from '../../components/Icon';
 
 /* ── helpers ───────────────────────────────────────────────────────────────── */
@@ -84,6 +85,11 @@ function ConfirmDialog({ message, onConfirm, onCancel, busy }) {
 /* ── main page ─────────────────────────────────────────────────────────────── */
 export default function BookingsPage() {
   const { selectedClient } = useClient();
+  const { user } = useAuth();
+  // Delete is limited to Super Admin. To give Operations Managers access again,
+  // swap the two lines below (and re-enable the check in backend/routes/proxy.js).
+  const canDeleteBooking = user?.role === 'superadmin';
+  // const canDeleteBooking = user?.role === 'superadmin' || user?.role === 'manager';
   const [bookings, setBookings] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, pages: 1 });
   const [statusFilter, setStatusFilter] = useState('');
@@ -260,7 +266,7 @@ export default function BookingsPage() {
         <div>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: 4 }}>Bookings</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.87rem' }}>
-            Live booking history — mark payments, delete records, and create new bookings
+            Live booking history — mark payments{canDeleteBooking ? ', delete records,' : ''} and create new bookings
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -396,15 +402,17 @@ export default function BookingsPage() {
                               {busy ? '...' : <><Icon name="card" size={13} /> Mark Paid</>}
                             </button>
                           )}
-                          {/* Delete */}
-                          <button
-                            className="btn-secondary btn-small btn-danger"
-                            onClick={() => setConfirm({ booking: b })}
-                            disabled={busy}
-                            title="Delete booking"
-                          >
-                            <Icon name="trash" size={14} />
-                          </button>
+                          {/* Delete — see canDeleteBooking */}
+                          {canDeleteBooking && (
+                            <button
+                              className="btn-secondary btn-small btn-danger"
+                              onClick={() => setConfirm({ booking: b })}
+                              disabled={busy}
+                              title="Delete booking"
+                            >
+                              <Icon name="trash" size={14} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

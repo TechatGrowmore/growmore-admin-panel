@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import ClientSwitcher from '../../components/ClientSwitcher';
+import { useClient } from '../../context/ClientContext';
 import ManageModal from '../../components/ManageModal';
 import Icon from '../../components/Icon';
 
@@ -133,9 +133,9 @@ function VenueForm({ form, setForm }) {
 /*  MAIN PAGE                                                                  */
 /* ─────────────────────────────────────────────────────────────────────────── */
 export default function VenuesPage() {
-  const [selectedClient, setSelectedClient] = useState(null);
+  const { selectedClient } = useClient();
   const [venues, setVenues] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!selectedClient);
 
   const [modal, setModal] = useState(null); // null | { mode, data? }
   const [form, setForm] = useState({});
@@ -146,18 +146,6 @@ export default function VenuesPage() {
   const [busyId, setBusyId] = useState(null);
 
   const [toast, showToast] = useToast();
-
-  /* load clients */
-  useEffect(() => {
-    fetch('/api/clients', { credentials: 'include' })
-      .then((r) => r.json())
-      .then((d) => {
-        const list = d.clients || [];
-        if (list.length > 0) setSelectedClient(list[0].id);
-        else setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, []);
 
   /* fetch venues */
   const fetchVenues = useCallback(async () => {
@@ -254,7 +242,6 @@ export default function VenuesPage() {
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <ClientSwitcher selectedClient={selectedClient} onSelect={setSelectedClient} showAll={false} />
           <button
             className="btn-primary"
             style={{ width: 'auto', padding: '10px 20px' }}

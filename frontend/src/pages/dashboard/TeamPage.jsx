@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import ClientSwitcher from '../../components/ClientSwitcher';
+import { useClient } from '../../context/ClientContext';
 import ManageModal from '../../components/ManageModal';
 import Icon from '../../components/Icon';
 
@@ -234,10 +234,10 @@ function StaffTable({ staff, roleBadge, onEdit, onDelete, busyId, extraColumns =
 /*  MAIN PAGE                                                                  */
 /* ─────────────────────────────────────────────────────────────────────────── */
 export default function TeamPage() {
-  const [selectedClient, setSelectedClient] = useState(null);
+  const { selectedClient } = useClient();
   const [teamData, setTeamData] = useState(null);
   const [venues, setVenues] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!selectedClient);
   const [activeTab, setActiveTab] = useState('driver'); // 'driver' | 'supervisor' | 'manager'
 
   /* modal state */
@@ -251,18 +251,6 @@ export default function TeamPage() {
   const [busyId, setBusyId] = useState(null);
 
   const [toast, showToast] = useToast();
-
-  /* load clients */
-  useEffect(() => {
-    fetch('/api/clients', { credentials: 'include' })
-      .then((r) => r.json())
-      .then((d) => {
-        const list = d.clients || [];
-        if (list.length > 0) setSelectedClient(list[0].id);
-        else setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, []);
 
   /* fetch team data */
   const fetchTeam = useCallback(async () => {
@@ -389,7 +377,6 @@ export default function TeamPage() {
             Add, edit, and manage drivers, supervisors, and managers
           </p>
         </div>
-        <ClientSwitcher selectedClient={selectedClient} onSelect={setSelectedClient} showAll={false} />
       </div>
 
       {loading ? (

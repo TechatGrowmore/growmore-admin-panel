@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import ClientSwitcher from '../../components/ClientSwitcher';
+import { useClient } from '../../context/ClientContext';
 import Icon from '../../components/Icon';
 
 /* ── helpers ───────────────────────────────────────────────────────────────── */
@@ -83,13 +83,12 @@ function ConfirmDialog({ message, onConfirm, onCancel, busy }) {
 
 /* ── main page ─────────────────────────────────────────────────────────────── */
 export default function BookingsPage() {
-  const [clients, setClients] = useState([]);
-  const [selectedClient, setSelectedClient] = useState(null);
+  const { selectedClient } = useClient();
   const [bookings, setBookings] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, pages: 1 });
   const [statusFilter, setStatusFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!selectedClient);
   const [actionBusy, setActionBusy] = useState(null); // bookingId being actioned
   const [confirm, setConfirm] = useState(null); // { type, booking }
   const [createOpen, setCreateOpen] = useState(false);
@@ -158,19 +157,6 @@ export default function BookingsPage() {
       setCreateBusy(false);
     }
   };
-
-  /* load clients */
-  useEffect(() => {
-    fetch('/api/clients', { credentials: 'include' })
-      .then((r) => r.json())
-      .then((d) => {
-        const list = d.clients || [];
-        setClients(list);
-        if (list.length > 0) setSelectedClient(list[0].id);
-        else setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, []);
 
   /* fetch bookings */
   const fetchBookings = useCallback(
@@ -287,7 +273,6 @@ export default function BookingsPage() {
           >
             <Icon name="plus" size={15} /> New Booking
           </button>
-          <ClientSwitcher selectedClient={selectedClient} onSelect={setSelectedClient} showAll={false} />
         </div>
       </div>
 

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../../components/Sidebar';
+import { useClient } from '../../context/ClientContext';
 
 export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
+  const { clients, selectedClient } = useClient();
+  const activeClient = clients.find((c) => c.id === selectedClient);
 
   // Close the drawer on navigation
   useEffect(() => {
@@ -39,7 +42,7 @@ export default function DashboardLayout() {
           </button>
           <div className="mobile-topbar-brand">
             <span className="brand-mark">G</span>
-            <strong>GrowMore</strong>
+            <strong>{activeClient?.name || 'GrowMore'}</strong>
           </div>
         </header>
         <Outlet />

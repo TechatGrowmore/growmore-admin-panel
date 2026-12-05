@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import ClientSwitcher from '../../components/ClientSwitcher';
+import { useClient } from '../../context/ClientContext';
 import Icon from '../../components/Icon';
 
 const MiniBarChart = ({ data, height = 140, color = '#8B5CF6' }) => {
@@ -73,25 +73,14 @@ const DATE_PRESETS = [
 ];
 
 export default function RevenuePage() {
-  const [selectedClient, setSelectedClient] = useState(null);
+  const { selectedClient } = useClient();
   const todayStr = new Date().toISOString().split('T')[0];
   const [fromDate, setFromDate] = useState(() => {
     const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().split('T')[0];
   });
   const [toDate, setToDate] = useState(todayStr);
   const [revenueData, setRevenueData] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch('/api/clients', { credentials: 'include' })
-      .then((r) => r.json())
-      .then((d) => {
-        const list = d.clients || [];
-        if (list.length > 0) setSelectedClient(list[0].id);
-        else setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, []);
+  const [loading, setLoading] = useState(!!selectedClient);
 
   const fetchRevenue = useCallback(async () => {
     if (!selectedClient) return;
@@ -183,7 +172,6 @@ export default function RevenuePage() {
             Revenue breakdowns, method splits, and trends
           </p>
         </div>
-        <ClientSwitcher selectedClient={selectedClient} onSelect={setSelectedClient} showAll={false} />
       </div>
 
       <div className="chart-card" style={{ marginBottom: 24 }}>

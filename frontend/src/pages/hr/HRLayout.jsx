@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useHRAuth } from '../../context/HRAuthContext';
+import ClientSwitcher from '../../components/ClientSwitcher';
 import growmoreLogo from '../../assets/Growmore-logo.jpg';
 
 const NAV_HR = [
@@ -83,6 +84,8 @@ export default function HRLayout({ isAccountant = false }) {
             </div>
           </div>
         </div>
+
+        {isAccountant && <ClientSwitcher />}
 
         <nav className="sidebar-nav">
           <div className="sidebar-section-label">

@@ -1,26 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
-import ClientSwitcher from '../../components/ClientSwitcher';
+import { useClient } from '../../context/ClientContext';
 import Icon from '../../components/Icon';
 
 export default function TransactionsPage() {
-  const [selectedClient, setSelectedClient] = useState(null);
+  const { selectedClient } = useClient();
   const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!selectedClient);
   const todayStr = new Date().toISOString().split('T')[0];
   const [fromDate, setFromDate] = useState(todayStr);
   const [toDate, setToDate] = useState(todayStr);
   const [methodFilter, setMethodFilter] = useState('');
-
-  useEffect(() => {
-    fetch('/api/clients', { credentials: 'include' })
-      .then((r) => r.json())
-      .then((d) => {
-        const list = d.clients || [];
-        if (list.length > 0) setSelectedClient(list[0].id);
-        else setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, []);
 
   const fetchTransactions = useCallback(async () => {
     if (!selectedClient) return;
@@ -78,7 +67,6 @@ export default function TransactionsPage() {
             Day-wise payment history and revenue collections
           </p>
         </div>
-        <ClientSwitcher selectedClient={selectedClient} onSelect={setSelectedClient} showAll={false} />
       </div>
 
       <div className="chart-card" style={{ marginBottom: 24 }}>

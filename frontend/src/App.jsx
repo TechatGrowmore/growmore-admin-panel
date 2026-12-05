@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { ClientProvider, ClientScoped } from './context/ClientContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HRAuthProvider, useHRAuth } from './context/HRAuthContext';
 import { DriverAuthProvider, useDriverAuth } from './context/DriverAuthContext';
@@ -171,7 +172,9 @@ export default function App() {
                 path="/dashboard"
                 element={
                   <ProtectedRoute>
-                    <DashboardLayout />
+                    <ClientProvider>
+                      <DashboardLayout />
+                    </ClientProvider>
                   </ProtectedRoute>
                 }
               >
@@ -200,11 +203,11 @@ export default function App() {
                     </AdminOnlyRoute>
                   }
                 />
-                <Route path="bookings" element={<BookingsPage />} />
-                <Route path="revenue" element={<RevenuePage />} />
-                <Route path="transactions" element={<TransactionsPage />} />
-                <Route path="team" element={<TeamPage />} />
-                <Route path="venues" element={<VenuesPage />} />
+                <Route path="bookings" element={<ClientScoped><BookingsPage /></ClientScoped>} />
+                <Route path="revenue" element={<ClientScoped><RevenuePage /></ClientScoped>} />
+                <Route path="transactions" element={<ClientScoped><TransactionsPage /></ClientScoped>} />
+                <Route path="team" element={<ClientScoped><TeamPage /></ClientScoped>} />
+                <Route path="venues" element={<ClientScoped><VenuesPage /></ClientScoped>} />
               </Route>
 
               {/* ─── PUBLIC REGISTRATION & PUNCH ROUTES ─── */}
@@ -237,7 +240,9 @@ export default function App() {
                 path="/accountant/dashboard"
                 element={
                   <AccountantProtectedRoute>
-                    <HRLayout isAccountant={true} />
+                    <ClientProvider>
+                      <HRLayout isAccountant={true} />
+                    </ClientProvider>
                   </AccountantProtectedRoute>
                 }
               >
@@ -248,9 +253,9 @@ export default function App() {
                 <Route path="attendance" element={<AccountantAttendancePage />} />
                 <Route path="parttime-analysis" element={<AccountantPTAnalysisPage />} />
                 <Route path="leaves" element={<AccountantLeavesPage />} />
-                <Route path="bookings" element={<BookingsPage />} />
-                <Route path="revenue" element={<RevenuePage />} />
-                <Route path="transactions" element={<TransactionsPage />} />
+                <Route path="bookings" element={<ClientScoped><BookingsPage /></ClientScoped>} />
+                <Route path="revenue" element={<ClientScoped><RevenuePage /></ClientScoped>} />
+                <Route path="transactions" element={<ClientScoped><TransactionsPage /></ClientScoped>} />
               </Route>
 
               {/* ─── DRIVER PORTAL ROUTES ─── */}

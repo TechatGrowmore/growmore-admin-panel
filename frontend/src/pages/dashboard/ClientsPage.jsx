@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import Icon from '../../components/Icon';
+import { useClient } from '../../context/ClientContext';
 
 export default function ClientsPage() {
+  const { refreshClients } = useClient();
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -84,6 +86,7 @@ export default function ClientsPage() {
       showToast(editingClient ? 'Client updated!' : 'Client added!');
       setShowModal(false);
       fetchClients();
+      refreshClients();
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -101,6 +104,7 @@ export default function ClientsPage() {
       if (!res.ok) throw new Error('Failed to delete');
       showToast('Client deleted');
       fetchClients();
+      refreshClients();
     } catch {
       showToast('Failed to delete client', 'error');
     }

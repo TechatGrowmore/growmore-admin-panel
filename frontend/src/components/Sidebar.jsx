@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Icon from './Icon';
+import ClientSwitcher from './ClientSwitcher';
 
 export default function Sidebar({ isOpen, onClose }) {
   const location = useLocation();
@@ -78,6 +79,8 @@ export default function Sidebar({ isOpen, onClose }) {
             </div>
           </div>
         )}
+
+        <ClientSwitcher />
 
         <nav className="sidebar-nav">
           {navItems.map((section) => (

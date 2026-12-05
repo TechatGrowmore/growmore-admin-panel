@@ -371,6 +371,26 @@ a:hover { color: var(--accent-hover); }
   min-width: 180px;
 }
 
+.sidebar-client { padding: 0 12px 4px; }
+.sidebar-client-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  padding: 8px 12px;
+}
+.sidebar-client .client-switcher-btn { width: 100%; min-width: 0; }
+.sidebar-client .client-switcher-dropdown { left: 0; right: 0; min-width: 0; max-height: 50vh; overflow-y: auto; }
+.client-switcher-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .client-switcher-btn:hover {
   border-color: var(--accent);
 }
@@ -1291,8 +1311,7 @@ a:hover { color: var(--accent-hover); }
   .page-body > div:first-child[style*="space-between"] { align-items: stretch !important; }
   .page-body > div:first-child[style*="space-between"] > div { width: 100%; }
   .page-body > div:first-child[style*="space-between"] > div[style*="flex"] { flex-wrap: wrap; }
-  .page-body > div:first-child[style*="space-between"] .btn-primary,
-  .page-body > div:first-child[style*="space-between"] .client-switcher { flex: 1 1 100%; width: 100% !important; }
+  .page-body > div:first-child[style*="space-between"] .btn-primary { flex: 1 1 100%; width: 100% !important; }
 
   /* Stats */
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }

@@ -30,7 +30,7 @@ router.get('/', async (req, res) => {
       }
     }
 
-    const clients = await Client.find(filter).sort({ createdAt: -1 });
+    const clients = await Client.find(filter).sort({ createdAt: 1 });
     const safeClients = clients.map((c) => {
       const obj = c.toJSON();
       obj.apiKey = obj.apiKey

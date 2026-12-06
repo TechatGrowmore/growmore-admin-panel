@@ -112,6 +112,8 @@ const PT_DOC_SPEC = {
   photo: ['photoUrl', 'photo', 'image'],
   licenseDoc: ['licenseDocUrl', 'license', 'auto'],
   passbookDoc: ['passbookDocUrl', 'passbook', 'auto'],
+  panDoc: ['panDocUrl', 'pan', 'auto'],
+  addressProofDoc: ['addressProofDocUrl', 'addressProof', 'auto'],
 };
 const PT_DOC_FIELDS = Object.keys(PT_DOC_SPEC).map(name => ({ name, maxCount: 1 }));
 
@@ -158,6 +160,7 @@ const DOC_UPLOAD_SPEC = {
   pan: ['panDocUrl', 'pan', 'auto'],
   license: ['licenseDocUrl', 'license', 'auto'],
   passbook: ['passbookDocUrl', 'passbook', 'auto'],
+  addressProof: ['addressProofDocUrl', 'addressProof', 'auto'],
 };
 
 // HR / accountant: approve or reject one uploaded document
@@ -592,7 +595,7 @@ router.put(
       const urls = await uploadFiles(req.files, PT_DOC_SPEC, `growmore/parttime/${driver.id}`);
       Object.assign(driver, urls);
       resetReviewsFor(driver, urls);
-      ['firstName', 'lastName', 'phone', 'email', 'aadharNumber', 'address',
+      ['firstName', 'lastName', 'phone', 'email', 'aadharNumber', 'panNumber', 'address',
         'bankName', 'bankAccountNumber', 'bankIfsc', 'bankAccountHolderName', 'bankBranchName'].forEach(f => {
         if (data[f] !== undefined) driver[f] = data[f];
       });

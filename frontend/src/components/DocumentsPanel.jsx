@@ -39,7 +39,7 @@ function DocRow({ doc, mode, busy, onReview, onUpload }) {
     <div style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'space-between' }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{doc.label}</div>
+          <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{doc.label}{doc.optional && <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}> (Optional)</span>}</div>
           {doc.status === 'approved' && doc.reviewedBy && (
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
               by {doc.reviewedBy}{doc.reviewedByRole ? ` (${doc.reviewedByRole})` : ''}

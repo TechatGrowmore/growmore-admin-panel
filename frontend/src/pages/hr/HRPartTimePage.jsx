@@ -5,7 +5,7 @@ import DocumentsPanel, { reviewDocument } from '../../components/DocumentsPanel'
 import { compressImage } from '../../utils/compressImage';
 
 const PT_SKIP_KEYS = ['id', 'docReviews', 'documents', 'profileCompletion', 'createdAt', 'updatedAt', 'status',
-  'photoUrl', 'aadharDocUrl', 'licenseDocUrl', 'passbookDocUrl', 'fullName', 'registrationDate',
+  'photoUrl', 'aadharDocUrl', 'licenseDocUrl', 'passbookDocUrl', 'panDocUrl', 'addressProofDocUrl', 'fullName', 'registrationDate',
   'rejectionRemarks', 'isLoginEnabled', 'publicFormToken', 'submittedViaPublicForm', 'punchToken'];
 
 const PT_FILE_FIELDS = [
@@ -13,12 +13,14 @@ const PT_FILE_FIELDS = [
   ['aadharDoc', 'Aadhar Document', 'aadharDocUrl', 'image/*,application/pdf'],
   ['licenseDoc', 'Driving License', 'licenseDocUrl', 'image/*,application/pdf'],
   ['passbookDoc', 'Bank Passbook', 'passbookDocUrl', 'image/*,application/pdf'],
+  ['panDoc', 'PAN Card (Optional)', 'panDocUrl', 'image/*,application/pdf'],
+  ['addressProofDoc', 'Address Proof - Light Bill (Optional)', 'addressProofDocUrl', 'image/*,application/pdf'],
 ];
 
 function PartTimeModal({ driver, onClose, onSave, onChanged }) {
   const [rec, setRec] = useState(driver || null);
   const [form, setForm] = useState({
-    firstName: '', lastName: '', phone: '', email: '', aadharNumber: '', address: '',
+    firstName: '', lastName: '', phone: '', email: '', aadharNumber: '', panNumber: '', address: '',
     bankName: '', bankAccountHolderName: '', bankAccountNumber: '', bankIfsc: '', bankBranchName: '', ...driver,
   });
   const [files, setFiles] = useState({});
@@ -86,7 +88,7 @@ function PartTimeModal({ driver, onClose, onSave, onChanged }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             {title('Personal Details')}
             {[['firstName', 'First Name *'], ['lastName', 'Last Name *'], ['phone', 'Phone *', 'tel'], ['email', 'Email', 'email'],
-              ['aadharNumber', 'Aadhar Number'], ['address', 'Address']].map(field)}
+              ['aadharNumber', 'Aadhar Number'], ['panNumber', 'PAN Number (Optional)'], ['address', 'Address']].map(field)}
             {title('Bank Account Details')}
             {[['bankName', 'Bank Name'], ['bankAccountHolderName', 'Account Holder Name'], ['bankAccountNumber', 'Account Number'],
               ['bankIfsc', 'IFSC Code'], ['bankBranchName', 'Branch Name']].map(field)}

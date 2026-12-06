@@ -32,7 +32,7 @@ function sectionsFor(kind, r) {
       ['Mobile', r.phone], ['Email', r.email], ['Address', r.address],
       ['Registered On', fmtDate(r.registrationDate || r.createdAt)],
     ]],
-    ['Identity', [['Aadhar Number', r.aadharNumber]]],
+    ['Identity', [['Aadhar Number', r.aadharNumber], ['PAN Number', r.panNumber]]],
     ['Bank Details', [
       ['Bank', r.bankName], ['Account Holder', r.bankAccountHolderName], ['Account Number', r.bankAccountNumber],
       ['IFSC', r.bankIfsc], ['Branch', r.bankBranchName],
@@ -91,7 +91,7 @@ export default function DriverProfileView({ kind }) {
         <div style={title}>Profile Completion</div>
         <ProfileCompletion completion={rec.profileCompletion} showMissing />
         <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 8 }}>
-          Your profile reaches 100% once every document is approved by HR / accountant.
+          Your profile reaches 100% once every required document is approved by HR / accountant. PAN card and address proof are optional and do not affect this.
         </p>
       </div>
 

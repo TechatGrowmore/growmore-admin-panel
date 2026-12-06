@@ -68,6 +68,7 @@ const DOC_URL_FIELDS = {
   pan: 'panDocUrl',
   license: 'licenseDocUrl',
   passbook: 'passbookDocUrl',
+  addressProof: 'addressProofDocUrl',
 };
 const DOC_LABELS = {
   photo: 'Photograph',
@@ -75,9 +76,13 @@ const DOC_LABELS = {
   pan: 'PAN Card',
   license: 'Driving License',
   passbook: 'Bank Passbook',
+  addressProof: 'Address Proof (Light Bill)',
 };
 const FULL_TIME_DOCS = ['photo', 'aadhar', 'pan', 'license', 'passbook'];
-const PART_TIME_DOCS = ['photo', 'aadhar', 'license', 'passbook'];
+const PART_TIME_DOCS = ['photo', 'aadhar', 'license', 'passbook', 'pan', 'addressProof'];
+// Optional part-time documents: they can be reviewed but never count towards profile completion
+// (they are intentionally absent from PART_TIME_FIELDS).
+const PART_TIME_OPTIONAL_DOCS = ['pan', 'addressProof'];
 const URL_TO_DOC = Object.fromEntries(Object.entries(DOC_URL_FIELDS).map(([k, v]) => [v, k]));
 
 // 'missing' (nothing uploaded) | 'pending' (awaiting review) | 'approved' | 'rejected'
@@ -86,12 +91,13 @@ function docStatus(rec, key) {
   return rec.docReviews?.[key]?.status || 'pending';
 }
 
-function buildDocuments(rec, keys) {
+function buildDocuments(rec, keys, optionalKeys = []) {
   return keys.map(key => {
     const review = rec.docReviews?.[key] || {};
     return {
       key,
       label: DOC_LABELS[key],
+      optional: optionalKeys.includes(key),
       url: rec[DOC_URL_FIELDS[key]] || '',
       status: docStatus(rec, key),
       remarks: review.remarks || '',
@@ -125,5 +131,5 @@ function computeCompletion(rec, fields) {
 
 module.exports = {
   FULL_TIME_FIELDS, PART_TIME_FIELDS, computeCompletion,
-  DOC_URL_FIELDS, DOC_LABELS, FULL_TIME_DOCS, PART_TIME_DOCS, docStatus, buildDocuments,
+  DOC_URL_FIELDS, DOC_LABELS, FULL_TIME_DOCS, PART_TIME_DOCS, PART_TIME_OPTIONAL_DOCS, docStatus, buildDocuments,
 };

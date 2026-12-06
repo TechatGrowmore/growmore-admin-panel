@@ -12,6 +12,7 @@ export default function RegisterPartTimePage() {
     email: '',
     address: '',
     aadharNumber: '',
+    panNumber: '',
     bankName: '',
     bankAccountNumber: '',
     bankIfsc: '',
@@ -23,6 +24,8 @@ export default function RegisterPartTimePage() {
   const [aadharDoc, setAadharDoc] = useState(null);
   const [licenseDoc, setLicenseDoc] = useState(null);
   const [passbookDoc, setPassbookDoc] = useState(null);
+  const [panDoc, setPanDoc] = useState(null);
+  const [addressProofDoc, setAddressProofDoc] = useState(null);
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const registrationDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -124,6 +127,12 @@ export default function RegisterPartTimePage() {
       return;
     }
 
+    const pan = formData.panNumber.trim().toUpperCase();
+    if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) {
+      setError('Please enter a valid PAN number (e.g. ABCDE1234F), or leave it blank.');
+      return;
+    }
+
     if (formData.phone.replace(/\D/g, '').length !== 10) {
       setError('Please enter a valid 10-digit mobile number.');
       return;
@@ -143,6 +152,8 @@ export default function RegisterPartTimePage() {
       fd.append('photo', photo);
       if (licenseDoc) fd.append('licenseDoc', licenseDoc);
       fd.append('passbookDoc', passbookDoc);
+      if (panDoc) fd.append('panDoc', panDoc);
+      if (addressProofDoc) fd.append('addressProofDoc', addressProofDoc);
 
       const res = await fetch('/api/employees/public/parttime', {
         method: 'POST',
@@ -333,6 +344,20 @@ export default function RegisterPartTimePage() {
                 <label>Upload Driving License (Photo / PDF) <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input type="file" accept="image/*,application/pdf" onChange={(e) => pickDoc(e, setLicenseDoc, 'Driving license')} style={{ fontSize: '0.85rem', marginTop: 4 }} />
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>Front &amp; back of your license</p>
+              </div>
+              <div className="form-group">
+                <label>PAN Card Number (Optional)</label>
+                <input className="form-input" name="panNumber" maxLength={10} style={{ textTransform: 'uppercase' }} value={formData.panNumber} onChange={handleChange} placeholder="e.g. ABCDE1234F" />
+              </div>
+              <div className="form-group">
+                <label>Upload PAN Card (Optional)</label>
+                <input type="file" accept="image/*,application/pdf" onChange={(e) => pickDoc(e, setPanDoc, 'PAN card')} style={{ fontSize: '0.85rem', marginTop: 4 }} />
+                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>Photo or PDF of your PAN card</p>
+              </div>
+              <div className="form-group">
+                <label>Address Proof - Light Bill (Optional)</label>
+                <input type="file" accept="image/*,application/pdf" onChange={(e) => pickDoc(e, setAddressProofDoc, 'Address proof')} style={{ fontSize: '0.85rem', marginTop: 4 }} />
+                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>Recent electricity bill showing your address</p>
               </div>
             </div>
           </div>

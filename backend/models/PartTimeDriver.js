@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { PART_TIME_FIELDS, PART_TIME_DOCS, computeCompletion, buildDocuments } = require('../utils/profileCompletion');
+const { PART_TIME_FIELDS, PART_TIME_DOCS, PART_TIME_OPTIONAL_DOCS, computeCompletion, buildDocuments } = require('../utils/profileCompletion');
 
 const partTimeDriverSchema = new mongoose.Schema(
   {
@@ -10,6 +10,10 @@ const partTimeDriverSchema = new mongoose.Schema(
     aadharDocUrl: { type: String, default: '' }, // Cloudinary URL
     aadharNumber: { type: String, trim: true, default: '' },
     address: { type: String, trim: true, default: '' },
+    // Optional: PAN card and address proof (light bill). Not part of profile completion.
+    panNumber: { type: String, trim: true, uppercase: true, default: '' },
+    panDocUrl: { type: String, default: '' },
+    addressProofDocUrl: { type: String, default: '' },
     photoUrl: { type: String, default: '' }, // Cloudinary URL (registration photo)
     licenseDocUrl: { type: String, default: '' }, // Cloudinary URL
     // Per-document review: { [docKey]: { status, remarks, reviewedBy, reviewedByRole, reviewedAt } }
@@ -64,7 +68,7 @@ partTimeDriverSchema.virtual('profileCompletion').get(function () {
 });
 
 partTimeDriverSchema.virtual('documents').get(function () {
-  return buildDocuments(this, PART_TIME_DOCS);
+  return buildDocuments(this, PART_TIME_DOCS, PART_TIME_OPTIONAL_DOCS);
 });
 
 partTimeDriverSchema.virtual('fullName').get(function () {

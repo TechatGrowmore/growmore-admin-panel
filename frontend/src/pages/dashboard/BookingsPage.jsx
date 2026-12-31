@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useClient } from '../../context/ClientContext';
 import { useAuth } from '../../context/AuthContext';
 import Icon from '../../components/Icon';
@@ -19,6 +19,64 @@ function adminFetch(clientId, path, method = 'GET', body) {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+/* ── date range helpers ────────────────────────────────────────────────────── */
+const RANGE_PAGE_SIZE = 200; // the most a client API returns per page
+const RANGE_MAX_PAGES = 20;
+const DELETE_CONCURRENCY = 4;
+
+/** Local calendar day as YYYY-MM-DD, matching the times shown in the table. */
+function dayKey(value) {
+  const d = new Date(value);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function shiftDay(key, days) {
+  const [y, m, d] = key.split('-').map(Number);
+  return dayKey(new Date(y, m - 1, d + days));
+}
+
+function formatDay(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric',
+  });
+}
+
+/**
+ * Load every booking created on the local days from..to (inclusive).
+ * Client APIs cut days in their own server timezone (UTC when hosted), so ask for
+ * one extra day before and keep only the bookings that fall on the chosen days.
+ */
+async function fetchBookingsInRange(clientId, from, to, status) {
+  const loadPage = async (page) => {
+    const params = new URLSearchParams({ from: shiftDay(from, -1), to, page, limit: RANGE_PAGE_SIZE });
+    if (status) params.set('status', status);
+    const res = await fetch(`/api/proxy/${clientId}/bookings?${params}`, { credentials: 'include' });
+    if (!res.ok) throw new Error('Failed to load bookings');
+    return res.json();
+  };
+
+  const first = await loadPage(1);
+  const pages = first.pagination?.pages || 1;
+  if (pages > RANGE_MAX_PAGES) {
+    throw new Error('Too many bookings in this period. Please choose fewer days.');
+  }
+  const rows = [...(first.bookings || [])];
+  for (let page = 2; page <= pages; page += 4) {
+    const batch = [];
+    for (let p = page; p < page + 4 && p <= pages; p++) batch.push(loadPage(p));
+    (await Promise.all(batch)).forEach((data) => rows.push(...(data.bookings || [])));
+  }
+
+  // A booking created while loading can shift rows onto the next page, so de-duplicate
+  const unique = [...new Map(rows.map((b) => [b._id, b])).values()];
+  return unique.filter((b) => {
+    const day = dayKey(b.createdAt);
+    return day >= from && day <= to;
   });
 }
 
@@ -96,7 +154,19 @@ export default function BookingsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(!!selectedClient);
   const [actionBusy, setActionBusy] = useState(null); // bookingId being actioned
-  const [confirm, setConfirm] = useState(null); // { type, booking }
+  const [confirm, setConfirm] = useState(null); // { booking }
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [bulkConfirm, setBulkConfirm] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState(null); // { done, total } while deleting
+  const latestRequest = useRef(0);
+
+  // Only one date picked means that single day
+  const rangeFrom = fromDate || toDate;
+  const rangeTo = toDate || fromDate;
+  const rangeActive = !!rangeFrom;
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     customerName: '',
@@ -164,33 +234,62 @@ export default function BookingsPage() {
     }
   };
 
-  /* fetch bookings */
+  /* fetch bookings: one page from the server, or the whole period when dates are set */
   const fetchBookings = useCallback(
     async (page = 1) => {
+      const requestId = ++latestRequest.current;
+      const isStale = () => requestId !== latestRequest.current;
       if (!selectedClient) { setLoading(false); return; }
       setLoading(true);
+      setLoadError('');
       try {
-        const params = new URLSearchParams({ page, limit: pagination.limit });
-        if (statusFilter) params.set('status', statusFilter);
-        const res = await fetch(`/api/proxy/${selectedClient}/bookings?${params}`, {
-          credentials: 'include',
-        });
-        if (!res.ok) throw new Error('Failed to load bookings');
-        const data = await res.json();
+        if (rangeFrom) {
+          // Years below 2000 appear briefly while a date is being typed
+          if (rangeFrom < '2000' || rangeTo < '2000') throw new Error('Please enter a valid date');
+          if (rangeFrom > rangeTo) throw new Error('The "from" date must be on or before the "to" date');
+          const rows = await fetchBookingsInRange(selectedClient, rangeFrom, rangeTo, statusFilter);
+          if (isStale()) return;
+          setBookings(rows);
+          setPagination((p) => ({ ...p, page, total: rows.length }));
+          return;
+        }
+
+        const loadPage = async (n) => {
+          const params = new URLSearchParams({ page: n, limit: pagination.limit });
+          if (statusFilter) params.set('status', statusFilter);
+          const res = await fetch(`/api/proxy/${selectedClient}/bookings?${params}`, {
+            credentials: 'include',
+          });
+          if (!res.ok) throw new Error('Failed to load bookings');
+          return res.json();
+        };
+        let data = await loadPage(page);
+        // Deleting everything on the last page leaves it empty, so step back
+        const lastPage = data.pagination?.pages || 1;
+        if (page > lastPage) data = await loadPage(lastPage);
+        if (isStale()) return;
         setBookings(data.bookings || []);
         setPagination(data.pagination || { page: 1, limit: 25, total: 0, pages: 1 });
-      } catch {
+      } catch (err) {
+        if (isStale()) return;
         setBookings([]);
+        setPagination((p) => ({ ...p, page: 1, total: 0, pages: 1 }));
+        setLoadError(err.message);
       } finally {
-        setLoading(false);
+        if (!isStale()) setLoading(false);
       }
     },
-    [selectedClient, statusFilter, pagination.limit]
+    [selectedClient, statusFilter, rangeFrom, rangeTo, pagination.limit]
   );
 
   useEffect(() => {
     if (selectedClient) fetchBookings(1);
   }, [selectedClient, statusFilter, fetchBookings]);
+
+  // Never keep bookings selected that the current filters may be hiding
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [selectedClient, statusFilter, rangeFrom, rangeTo, searchQuery]);
 
   /* mark paid */
   const handleMarkPaid = async (booking) => {
@@ -231,12 +330,68 @@ export default function BookingsPage() {
         throw new Error(e.message || 'Failed to delete booking');
       }
       showToast('Booking deleted');
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(booking._id);
+        return next;
+      });
       fetchBookings(pagination.page);
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
       setActionBusy(null);
     }
+  };
+
+  /* delete selected bookings (client APIs only delete one at a time) */
+  const handleBulkDelete = async () => {
+    if (bulkProgress) return;
+    const ids = [...selectedIds];
+    const queue = [...ids];
+    const deleted = new Set();
+    let done = 0;
+    let rateLimited = false;
+    let firstError = '';
+    setBulkProgress({ done: 0, total: ids.length });
+
+    const worker = async () => {
+      while (queue.length > 0 && !rateLimited) {
+        const id = queue.shift();
+        try {
+          const res = await adminFetch(selectedClient, `/bookings/${id}`, 'DELETE');
+          if (res.ok) {
+            deleted.add(id);
+          } else if (res.status === 429) {
+            rateLimited = true;
+          } else {
+            const e = await res.json().catch(() => ({}));
+            // Already removed by someone else: nothing left to delete
+            if (res.status === 404 && e.message === 'Booking not found') deleted.add(id);
+            else firstError = firstError || e.message || 'Failed to delete booking';
+          }
+        } catch (err) {
+          firstError = firstError || err.message;
+        }
+        done += 1;
+        setBulkProgress({ done, total: ids.length });
+      }
+    };
+    await Promise.all(Array.from({ length: DELETE_CONCURRENCY }, worker));
+
+    // Whatever was not deleted stays selected so it can be retried
+    const remaining = ids.filter((id) => !deleted.has(id));
+    setSelectedIds(new Set(remaining));
+    setBulkProgress(null);
+    setBulkConfirm(false);
+    if (remaining.length === 0) {
+      showToast(`${deleted.size} booking${deleted.size !== 1 ? 's' : ''} deleted`);
+    } else {
+      const reason = rateLimited
+        ? 'The client site is limiting requests, try the rest again in 15 minutes.'
+        : firstError;
+      showToast(`Deleted ${deleted.size} of ${ids.length}. ${reason}`, 'error');
+    }
+    fetchBookings(viewPage);
   };
 
   /* client-side search */
@@ -251,6 +406,44 @@ export default function BookingsPage() {
       b.driver?.name?.toLowerCase().includes(q)
     );
   });
+
+  /* with dates set the whole period is loaded, so paging happens here */
+  const viewPages = rangeActive
+    ? Math.max(1, Math.ceil(filtered.length / pagination.limit))
+    : pagination.pages;
+  const viewPage = Math.min(pagination.page, Math.max(1, viewPages));
+  const visible = rangeActive
+    ? filtered.slice((viewPage - 1) * pagination.limit, viewPage * pagination.limit)
+    : filtered;
+  const goToPage = (page) => {
+    if (rangeActive) setPagination((p) => ({ ...p, page }));
+    else fetchBookings(page);
+  };
+
+  /* selection */
+  const allVisibleSelected = visible.length > 0 && visible.every((b) => selectedIds.has(b._id));
+  const someVisibleSelected = visible.some((b) => selectedIds.has(b._id));
+  const setSelected = (rows, on) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      rows.forEach((b) => (on ? next.add(b._id) : next.delete(b._id)));
+      return next;
+    });
+
+  const today = dayKey(new Date());
+  const presets = [
+    ['Today', today, today],
+    ['Yesterday', shiftDay(today, -1), shiftDay(today, -1)],
+    ['Last 7 days', shiftDay(today, -6), today],
+  ];
+  const setRange = (from, to) => { setFromDate(from); setToDate(to); };
+  const rangeLabel = !rangeActive
+    ? ''
+    : rangeFrom === rangeTo
+      ? formatDay(rangeFrom)
+      : `${formatDay(rangeFrom)} to ${formatDay(rangeTo)}`;
+  const selectedCount = selectedIds.size;
+  const selectedOffPage = selectedCount - visible.filter((b) => selectedIds.has(b._id)).length;
 
   const isPaid = (b) =>
     b.payment?.status === 'completed' || b.paymentStatus === 'paid';
@@ -311,21 +504,104 @@ export default function BookingsPage() {
               <option value="cancelled">Cancelled</option>
             </select>
           </div>
+          <div className="date-range-picker" style={{ width: '100%' }}>
+            <input
+              type="date"
+              aria-label="From date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+            />
+            <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>to</span>
+            <input
+              type="date"
+              aria-label="To date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+            />
+            {presets.map(([label, from, to]) => {
+              const active = fromDate === from && toDate === to;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className="btn-secondary btn-small"
+                  aria-pressed={active}
+                  style={active ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined}
+                  onClick={() => setRange(from, to)}
+                >
+                  {label}
+                </button>
+              );
+            })}
+            {rangeActive && (
+              <button type="button" className="btn-secondary btn-small" onClick={() => setRange('', '')}>
+                Clear dates
+              </button>
+            )}
+          </div>
         </div>
+
+        {canDeleteBooking && selectedCount > 0 && (
+          <div
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+              padding: '10px 20px', borderBottom: '1px solid var(--border)',
+            }}
+          >
+            <strong style={{ fontSize: '0.85rem' }}>
+              {selectedCount} selected
+              {selectedOffPage > 0 && ` (${selectedOffPage} on other pages)`}
+            </strong>
+            {rangeActive && filtered.length > visible.length && selectedCount < filtered.length && (
+              <button
+                type="button"
+                className="btn-secondary btn-small"
+                onClick={() => setSelected(filtered, true)}
+                disabled={loading}
+              >
+                Select all {filtered.length} matching
+              </button>
+            )}
+            <button type="button" className="btn-secondary btn-small" onClick={() => setSelectedIds(new Set())}>
+              Clear selection
+            </button>
+            <button
+              id="delete-selected-bookings-btn"
+              type="button"
+              className="btn-secondary btn-small btn-danger"
+              onClick={() => setBulkConfirm(true)}
+              disabled={loading}
+            >
+              <Icon name="trash" size={14} /> Delete selected
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div className="page-loading"><div className="spinner" /><span>Fetching bookings...</span></div>
         ) : filtered.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon"><Icon name="clipboard" size={48} /></div>
-            <h3>No bookings found</h3>
-            <p>Try clearing filters or selecting another client</p>
+            <h3>{loadError ? 'Could not show bookings' : 'No bookings found'}</h3>
+            <p>{loadError || 'Try clearing filters or selecting another client'}</p>
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table className="data-table">
               <thead>
                 <tr>
+                  {canDeleteBooking && (
+                    <th style={{ width: 36 }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all bookings on this page"
+                        checked={allVisibleSelected}
+                        ref={(el) => { if (el) el.indeterminate = someVisibleSelected && !allVisibleSelected; }}
+                        onChange={(e) => setSelected(visible, e.target.checked)}
+                        style={{ width: 16, height: 16, accentColor: 'var(--accent)', cursor: 'pointer' }}
+                      />
+                    </th>
+                  )}
                   <th>Booking ID</th>
                   <th>Customer</th>
                   <th>Vehicle</th>
@@ -337,7 +613,7 @@ export default function BookingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((b) => {
+                {visible.map((b) => {
                   const bid = b._id || b.bookingId;
                   const busy = actionBusy === bid || actionBusy === b._id;
                   const paid = isPaid(b);
@@ -345,6 +621,17 @@ export default function BookingsPage() {
 
                   return (
                     <tr key={bid}>
+                      {canDeleteBooking && (
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select booking ${b.bookingId}`}
+                            checked={selectedIds.has(b._id)}
+                            onChange={(e) => setSelected([b], e.target.checked)}
+                            style={{ width: 16, height: 16, accentColor: 'var(--accent)', cursor: 'pointer' }}
+                          />
+                        </td>
+                      )}
                       <td>
                         <strong>{b.bookingId}</strong>
                         {b.location?.parkingSpot && (
@@ -423,19 +710,19 @@ export default function BookingsPage() {
           </div>
         )}
 
-        {pagination.pages > 1 && (
+        {!loading && viewPages > 1 && (
           <div className="data-table-footer">
-            <span>Page {pagination.page} of {pagination.pages}</span>
+            <span>Page {viewPage} of {viewPages}</span>
             <div className="pagination">
               <button
-                disabled={pagination.page <= 1}
-                onClick={() => fetchBookings(pagination.page - 1)}
+                disabled={viewPage <= 1}
+                onClick={() => goToPage(viewPage - 1)}
               >
                 Previous
               </button>
               <button
-                disabled={pagination.page >= pagination.pages}
-                onClick={() => fetchBookings(pagination.page + 1)}
+                disabled={viewPage >= viewPages}
+                onClick={() => goToPage(viewPage + 1)}
               >
                 Next
               </button>
@@ -580,6 +867,17 @@ export default function BookingsPage() {
           onConfirm={handleDelete}
           onCancel={() => setConfirm(null)}
           busy={!!actionBusy}
+        />
+      )}
+
+      {bulkConfirm && (
+        <ConfirmDialog
+          message={bulkProgress
+            ? `Deleting bookings: ${bulkProgress.done} of ${bulkProgress.total} done. Please keep this page open.`
+            : `Delete ${selectedCount} selected booking${selectedCount !== 1 ? 's' : ''}${rangeActive ? ` from ${rangeLabel}` : ''}? This cannot be undone.`}
+          onConfirm={handleBulkDelete}
+          onCancel={() => { if (!bulkProgress) setBulkConfirm(false); }}
+          busy={!!bulkProgress}
         />
       )}
 

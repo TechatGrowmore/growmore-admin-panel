@@ -47,13 +47,18 @@ function formatDay(key) {
 }
 
 /**
- * Load every booking created on the local days from..to (inclusive).
+ * Load every booking created on the local days from..to (inclusive), or every
+ * booking when no dates are given.
  * Client APIs cut days in their own server timezone (UTC when hosted), so ask for
  * one extra day before and keep only the bookings that fall on the chosen days.
  */
-async function fetchBookingsInRange(clientId, from, to, status) {
+async function fetchAllBookings(clientId, from, to, status) {
   const loadPage = async (page) => {
-    const params = new URLSearchParams({ from: shiftDay(from, -1), to, page, limit: RANGE_PAGE_SIZE });
+    const params = new URLSearchParams({ page, limit: RANGE_PAGE_SIZE });
+    if (from) {
+      params.set('from', shiftDay(from, -1));
+      params.set('to', to);
+    }
     if (status) params.set('status', status);
     const res = await fetch(`/api/proxy/${clientId}/bookings?${params}`, { credentials: 'include' });
     if (!res.ok) throw new Error('Failed to load bookings');
@@ -63,7 +68,9 @@ async function fetchBookingsInRange(clientId, from, to, status) {
   const first = await loadPage(1);
   const pages = first.pagination?.pages || 1;
   if (pages > RANGE_MAX_PAGES) {
-    throw new Error('Too many bookings in this period. Please choose fewer days.');
+    throw new Error(from
+      ? 'Too many bookings in this period. Please choose fewer days.'
+      : 'Too many bookings to filter by payment at once. Please also choose dates.');
   }
   const rows = [...(first.bookings || [])];
   for (let page = 2; page <= pages; page += 4) {
@@ -74,10 +81,16 @@ async function fetchBookingsInRange(clientId, from, to, status) {
 
   // A booking created while loading can shift rows onto the next page, so de-duplicate
   const unique = [...new Map(rows.map((b) => [b._id, b])).values()];
+  if (!from) return unique;
   return unique.filter((b) => {
     const day = dayKey(b.createdAt);
     return day >= from && day <= to;
   });
+}
+
+/** Paid if either payment field says so (client apps store both). */
+function isPaid(b) {
+  return b.payment?.status === 'completed' || b.payment?.status === 'paid' || b.paymentStatus === 'paid';
 }
 
 /* ── sub-components ────────────────────────────────────────────────────────── */
@@ -99,8 +112,7 @@ function StatusBadge({ status }) {
   );
 }
 
-function PaymentBadge({ status, method }) {
-  const paid = status === 'completed' || status === 'paid';
+function PaymentBadge({ paid, method }) {
   return paid ? (
     <span className="badge badge-success">Paid ({method || 'cash'})</span>
   ) : (
@@ -151,6 +163,7 @@ export default function BookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, pages: 1 });
   const [statusFilter, setStatusFilter] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState(''); // '' | 'paid' | 'pending'
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(!!selectedClient);
   const [actionBusy, setActionBusy] = useState(null); // bookingId being actioned
@@ -167,6 +180,8 @@ export default function BookingsPage() {
   const rangeFrom = fromDate || toDate;
   const rangeTo = toDate || fromDate;
   const rangeActive = !!rangeFrom;
+  // Client APIs cannot filter by payment, so that also needs every booking loaded
+  const loadAll = rangeActive || !!paymentFilter;
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     customerName: '',
@@ -234,7 +249,7 @@ export default function BookingsPage() {
     }
   };
 
-  /* fetch bookings: one page from the server, or the whole period when dates are set */
+  /* fetch bookings: one page from the server, or everything when dates or payment are filtered */
   const fetchBookings = useCallback(
     async (page = 1) => {
       const requestId = ++latestRequest.current;
@@ -243,11 +258,11 @@ export default function BookingsPage() {
       setLoading(true);
       setLoadError('');
       try {
-        if (rangeFrom) {
+        if (loadAll) {
           // Years below 2000 appear briefly while a date is being typed
-          if (rangeFrom < '2000' || rangeTo < '2000') throw new Error('Please enter a valid date');
+          if (rangeFrom && (rangeFrom < '2000' || rangeTo < '2000')) throw new Error('Please enter a valid date');
           if (rangeFrom > rangeTo) throw new Error('The "from" date must be on or before the "to" date');
-          const rows = await fetchBookingsInRange(selectedClient, rangeFrom, rangeTo, statusFilter);
+          const rows = await fetchAllBookings(selectedClient, rangeFrom, rangeTo, statusFilter);
           if (isStale()) return;
           setBookings(rows);
           setPagination((p) => ({ ...p, page, total: rows.length }));
@@ -279,7 +294,7 @@ export default function BookingsPage() {
         if (!isStale()) setLoading(false);
       }
     },
-    [selectedClient, statusFilter, rangeFrom, rangeTo, pagination.limit]
+    [selectedClient, statusFilter, loadAll, rangeFrom, rangeTo, pagination.limit]
   );
 
   useEffect(() => {
@@ -289,7 +304,7 @@ export default function BookingsPage() {
   // Never keep bookings selected that the current filters may be hiding
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [selectedClient, statusFilter, rangeFrom, rangeTo, searchQuery]);
+  }, [selectedClient, statusFilter, paymentFilter, rangeFrom, rangeTo, searchQuery]);
 
   /* mark paid */
   const handleMarkPaid = async (booking) => {
@@ -309,6 +324,8 @@ export default function BookingsPage() {
         throw new Error(e.message || 'Failed to update payment');
       }
       showToast('Payment marked as paid ✓');
+      // It drops out of the "Pending" list, so it must not stay selected unseen
+      if (paymentFilter) setSelected([booking], false);
       fetchBookings(pagination.page);
     } catch (err) {
       showToast(err.message, 'error');
@@ -396,6 +413,7 @@ export default function BookingsPage() {
 
   /* client-side search */
   const filtered = bookings.filter((b) => {
+    if (paymentFilter && isPaid(b) !== (paymentFilter === 'paid')) return false;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -407,16 +425,17 @@ export default function BookingsPage() {
     );
   });
 
-  /* with dates set the whole period is loaded, so paging happens here */
-  const viewPages = rangeActive
+  /* when every matching booking is loaded, paging happens here */
+  const viewPages = loadAll
     ? Math.max(1, Math.ceil(filtered.length / pagination.limit))
     : pagination.pages;
   const viewPage = Math.min(pagination.page, Math.max(1, viewPages));
-  const visible = rangeActive
+  const visible = loadAll
     ? filtered.slice((viewPage - 1) * pagination.limit, viewPage * pagination.limit)
     : filtered;
+  const totalCount = paymentFilter ? filtered.length : pagination.total;
   const goToPage = (page) => {
-    if (rangeActive) setPagination((p) => ({ ...p, page }));
+    if (loadAll) setPagination((p) => ({ ...p, page }));
     else fetchBookings(page);
   };
 
@@ -444,9 +463,6 @@ export default function BookingsPage() {
       : `${formatDay(rangeFrom)} to ${formatDay(rangeTo)}`;
   const selectedCount = selectedIds.size;
   const selectedOffPage = selectedCount - visible.filter((b) => selectedIds.has(b._id)).length;
-
-  const isPaid = (b) =>
-    b.payment?.status === 'completed' || b.paymentStatus === 'paid';
 
   const isCash = (b) =>
     !b.payment?.method || b.payment?.method === 'cash' || b.payment?.method === 'pending';
@@ -479,7 +495,7 @@ export default function BookingsPage() {
       <div className="data-table-container">
         <div className="data-table-header">
           <h3>
-            Bookings List {pagination.total > 0 && `(${pagination.total})`}
+            Bookings List {totalCount > 0 && `(${totalCount})`}
           </h3>
           <div className="data-table-filters">
             <input
@@ -502,6 +518,19 @@ export default function BookingsPage() {
               <option value="arrived">Arrived</option>
               <option value="completed">Completed</option>
               <option value="cancelled">Cancelled</option>
+            </select>
+            <select
+              className="filter-select"
+              aria-label="Payment status"
+              value={paymentFilter}
+              onChange={(e) => {
+                setPaymentFilter(e.target.value);
+                setPagination((p) => ({ ...p, page: 1 }));
+              }}
+            >
+              <option value="">All Payments</option>
+              <option value="paid">Completed (Paid)</option>
+              <option value="pending">Pending (Unpaid)</option>
             </select>
           </div>
           <div className="date-range-picker" style={{ width: '100%' }}>
@@ -552,7 +581,7 @@ export default function BookingsPage() {
               {selectedCount} selected
               {selectedOffPage > 0 && ` (${selectedOffPage} on other pages)`}
             </strong>
-            {rangeActive && filtered.length > visible.length && selectedCount < filtered.length && (
+            {loadAll && filtered.length > visible.length && selectedCount < filtered.length && (
               <button
                 type="button"
                 className="btn-secondary btn-small"
@@ -660,7 +689,7 @@ export default function BookingsPage() {
                       <td><StatusBadge status={b.status} /></td>
                       <td>
                         <PaymentBadge
-                          status={b.payment?.status || b.paymentStatus}
+                          paid={paid}
                           method={b.payment?.method}
                         />
                         {b.payment?.amount ? (

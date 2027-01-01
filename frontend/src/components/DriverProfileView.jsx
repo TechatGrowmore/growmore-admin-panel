@@ -58,18 +58,20 @@ export default function DriverProfileView({ kind }) {
       .catch(() => setError('Could not load profile'));
   }, [base, respKey]);
 
-  const upload = async (docKey, file) => {
+  const upload = async (docKey, files) => {
     setBusyKey(docKey); setError(''); setMsg('');
     try {
       const fd = new FormData();
-      fd.append('file', await compressImage(file));
+      for (const file of files) fd.append('file', await compressImage(file));
       const res = await fetch(`${base}/docs/${docKey}`, { method: 'POST', credentials: 'include', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Upload failed');
       setRec(data[respKey]);
       setMsg('Document uploaded and sent for approval.');
+      return true;
     } catch (err) {
       setError(err.message);
+      return false;
     } finally {
       setBusyKey('');
     }
@@ -91,7 +93,7 @@ export default function DriverProfileView({ kind }) {
         <div style={title}>Profile Completion</div>
         <ProfileCompletion completion={rec.profileCompletion} showMissing />
         <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 8 }}>
-          Your profile reaches 100% once every required document is approved by HR / accountant. PAN card and address proof are optional and do not affect this.
+          Your profile reaches 100% once every required document is approved by HR / accountant. {kind === 'fulltime' ? 'The light bill is optional and does' : 'PAN card and light bill are optional and do'} not affect this.
         </p>
       </div>
 

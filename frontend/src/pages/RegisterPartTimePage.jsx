@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import growmoreLogo from '../assets/Growmore-logo.jpg';
+import MultiFileInput from '../components/MultiFileInput';
 import { compressImage } from '../utils/compressImage';
 
 export default function RegisterPartTimePage() {
@@ -21,9 +22,9 @@ export default function RegisterPartTimePage() {
     declarationAccepted: false,
   });
 
-  const [aadharDoc, setAadharDoc] = useState(null);
+  const [aadharDocs, setAadharDocs] = useState([]);
   const [licenseDoc, setLicenseDoc] = useState(null);
-  const [passbookDoc, setPassbookDoc] = useState(null);
+  const [passbookDocs, setPassbookDocs] = useState([]);
   const [panDoc, setPanDoc] = useState(null);
   const [addressProofDoc, setAddressProofDoc] = useState(null);
   const [photo, setPhoto] = useState(null);
@@ -62,17 +63,6 @@ export default function RegisterPartTimePage() {
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
     }));
-  };
-
-  const handleFileChange = async (e) => {
-    const file = await compressImage(e.target.files[0]);
-    if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        setError('Aadhar document must be smaller than 10MB');
-        return;
-      }
-      setAadharDoc(file);
-    }
   };
 
   const pickDoc = async (e, setter, name) => {
@@ -117,12 +107,12 @@ export default function RegisterPartTimePage() {
       return;
     }
 
-    if (!passbookDoc) {
+    if (!passbookDocs.length) {
       setError('Please upload a photo of your bank passbook.');
       return;
     }
 
-    if (!aadharDoc) {
+    if (!aadharDocs.length) {
       setError('Please upload your Aadhar Card document.');
       return;
     }
@@ -148,10 +138,10 @@ export default function RegisterPartTimePage() {
       if (token) {
         fd.append('token', token);
       }
-      fd.append('aadharDoc', aadharDoc);
+      aadharDocs.forEach(f => fd.append('aadharDoc', f));
       fd.append('photo', photo);
       if (licenseDoc) fd.append('licenseDoc', licenseDoc);
-      fd.append('passbookDoc', passbookDoc);
+      passbookDocs.forEach(f => fd.append('passbookDoc', f));
       if (panDoc) fd.append('panDoc', panDoc);
       if (addressProofDoc) fd.append('addressProofDoc', addressProofDoc);
 
@@ -337,7 +327,7 @@ export default function RegisterPartTimePage() {
               </div>
               <div className="form-group">
                 <label>Upload Aadhar Document (Photo / PDF) <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <input type="file" accept="image/*,application/pdf" onChange={handleFileChange} style={{ fontSize: '0.85rem', marginTop: 4 }} />
+                <MultiFileInput id="aadhar-files" files={aadharDocs} onChange={setAadharDocs} inputStyle={{ fontSize: '0.85rem', marginTop: 4 }} />
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>Clear photo or PDF copy of front &amp; back</p>
               </div>
               <div className="form-group">
@@ -395,7 +385,7 @@ export default function RegisterPartTimePage() {
               </div>
               <div className="form-group">
                 <label>Passbook Photo <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <input type="file" accept="image/*,application/pdf" onChange={(e) => pickDoc(e, setPassbookDoc, 'Passbook photo')} style={{ fontSize: '0.85rem', marginTop: 4 }} />
+                <MultiFileInput id="passbook-files" files={passbookDocs} onChange={setPassbookDocs} inputStyle={{ fontSize: '0.85rem', marginTop: 4 }} />
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>First page showing name, account no. &amp; IFSC</p>
               </div>
             </div>

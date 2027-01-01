@@ -16,6 +16,9 @@ const partTimeDriverSchema = new mongoose.Schema(
     addressProofDocUrl: { type: String, default: '' },
     photoUrl: { type: String, default: '' }, // Cloudinary URL (registration photo)
     licenseDocUrl: { type: String, default: '' }, // Cloudinary URL
+    // Aadhar and passbook can have several images. The *DocUrl field holds the first one.
+    aadharDocUrls: { type: [String], default: [] },
+    passbookDocUrls: { type: [String], default: [] },
     // Per-document review: { [docKey]: { status, remarks, reviewedBy, reviewedByRole, reviewedAt } }
     docReviews: { type: mongoose.Schema.Types.Mixed, default: {} },
     // Bank details

@@ -70,6 +70,12 @@ const DOC_URL_FIELDS = {
   passbook: 'passbookDocUrl',
   addressProof: 'addressProofDocUrl',
 };
+// Documents that may consist of several files: the full list lives in these fields,
+// and the matching DOC_URL_FIELDS entry holds the first file.
+const MULTI_DOC_FIELDS = {
+  aadhar: 'aadharDocUrls',
+  passbook: 'passbookDocUrls',
+};
 const DOC_LABELS = {
   photo: 'Photograph',
   aadhar: 'Aadhar Card',
@@ -78,10 +84,11 @@ const DOC_LABELS = {
   passbook: 'Bank Passbook',
   addressProof: 'Address Proof (Light Bill)',
 };
-const FULL_TIME_DOCS = ['photo', 'aadhar', 'pan', 'license', 'passbook'];
+const FULL_TIME_DOCS = ['photo', 'aadhar', 'pan', 'license', 'passbook', 'addressProof'];
 const PART_TIME_DOCS = ['photo', 'aadhar', 'license', 'passbook', 'pan', 'addressProof'];
-// Optional part-time documents: they can be reviewed but never count towards profile completion
-// (they are intentionally absent from PART_TIME_FIELDS).
+// Optional documents: they can be reviewed but never count towards profile completion
+// (they are intentionally absent from FULL_TIME_FIELDS / PART_TIME_FIELDS).
+const FULL_TIME_OPTIONAL_DOCS = ['addressProof'];
 const PART_TIME_OPTIONAL_DOCS = ['pan', 'addressProof'];
 const URL_TO_DOC = Object.fromEntries(Object.entries(DOC_URL_FIELDS).map(([k, v]) => [v, k]));
 
@@ -89,6 +96,14 @@ const URL_TO_DOC = Object.fromEntries(Object.entries(DOC_URL_FIELDS).map(([k, v]
 function docStatus(rec, key) {
   if (!isFilled(rec[DOC_URL_FIELDS[key]])) return 'missing';
   return rec.docReviews?.[key]?.status || 'pending';
+}
+
+// Every uploaded file of a document (records saved before multi-file support only have the single URL)
+function docUrls(rec, key) {
+  const list = MULTI_DOC_FIELDS[key] ? [...(rec[MULTI_DOC_FIELDS[key]] || [])] : [];
+  if (list.length) return list;
+  const url = rec[DOC_URL_FIELDS[key]];
+  return url ? [url] : [];
 }
 
 function buildDocuments(rec, keys, optionalKeys = []) {
@@ -99,6 +114,8 @@ function buildDocuments(rec, keys, optionalKeys = []) {
       label: DOC_LABELS[key],
       optional: optionalKeys.includes(key),
       url: rec[DOC_URL_FIELDS[key]] || '',
+      urls: docUrls(rec, key),
+      multiple: !!MULTI_DOC_FIELDS[key],
       status: docStatus(rec, key),
       remarks: review.remarks || '',
       reviewedBy: review.reviewedBy || '',
@@ -131,5 +148,5 @@ function computeCompletion(rec, fields) {
 
 module.exports = {
   FULL_TIME_FIELDS, PART_TIME_FIELDS, computeCompletion,
-  DOC_URL_FIELDS, DOC_LABELS, FULL_TIME_DOCS, PART_TIME_DOCS, PART_TIME_OPTIONAL_DOCS, docStatus, buildDocuments,
+  DOC_URL_FIELDS, MULTI_DOC_FIELDS, DOC_LABELS, FULL_TIME_DOCS, FULL_TIME_OPTIONAL_DOCS, PART_TIME_DOCS, PART_TIME_OPTIONAL_DOCS, docStatus, buildDocuments,
 };

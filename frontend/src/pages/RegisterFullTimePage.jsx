@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import growmoreLogo from '../assets/Growmore-logo.jpg';
+import MultiFileInput from '../components/MultiFileInput';
 import { compressImage } from '../utils/compressImage';
 
 export default function RegisterFullTimePage() {
@@ -41,11 +42,12 @@ export default function RegisterFullTimePage() {
   });
 
   const [files, setFiles] = useState({
-    aadharDoc: null,
+    aadharDoc: [],
     panDoc: null,
     photo: null,
     licenseDoc: null,
-    passbookDoc: null,
+    passbookDoc: [],
+    addressProofDoc: null,
   });
 
   const [previews, setPreviews] = useState({
@@ -144,7 +146,7 @@ export default function RegisterFullTimePage() {
       return;
     }
 
-    if (!files.aadharDoc) {
+    if (!files.aadharDoc.length) {
       setError('Please upload your Aadhar Card document.');
       return;
     }
@@ -159,7 +161,7 @@ export default function RegisterFullTimePage() {
       return;
     }
 
-    if (!files.passbookDoc) {
+    if (!files.passbookDoc.length) {
       setError('Please upload a photo of your bank passbook.');
       return;
     }
@@ -186,10 +188,11 @@ export default function RegisterFullTimePage() {
         fd.append('token', token);
       }
       if (files.photo) fd.append('photo', files.photo);
-      if (files.aadharDoc) fd.append('aadharDoc', files.aadharDoc);
+      files.aadharDoc.forEach(f => fd.append('aadharDoc', f));
       if (files.panDoc) fd.append('panDoc', files.panDoc);
       if (files.licenseDoc) fd.append('licenseDoc', files.licenseDoc);
-      fd.append('passbookDoc', files.passbookDoc);
+      files.passbookDoc.forEach(f => fd.append('passbookDoc', f));
+      if (files.addressProofDoc) fd.append('addressProofDoc', files.addressProofDoc);
 
       const res = await fetch('/api/employees/public/fulltime', {
         method: 'POST',
@@ -480,8 +483,9 @@ export default function RegisterFullTimePage() {
                 <label>Aadhar Card Number <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input className="form-input" name="aadharNumber" maxLength={12} value={formData.aadharNumber} onChange={handleChange} required placeholder="12-digit Aadhar number" />
                 <div style={{ marginTop: 8 }}>
-                  <label style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Upload Aadhar Document (PDF/JPG) <span style={{ color: 'var(--danger)' }}>*</span></label>
-                  <input type="file" accept="image/*,application/pdf" onChange={(e) => handleFileChange(e, 'aadharDoc')} style={{ fontSize: '0.85rem', marginTop: 4 }} />
+                  <label style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Upload Aadhar Document - Front &amp; Back (PDF/JPG) <span style={{ color: 'var(--danger)' }}>*</span></label>
+                  <MultiFileInput id="aadhar-files" files={files.aadharDoc} inputStyle={{ fontSize: '0.85rem', marginTop: 4 }}
+                    onChange={update => setFiles(prev => ({ ...prev, aadharDoc: update(prev.aadharDoc) }))} />
                 </div>
               </div>
 
@@ -500,6 +504,13 @@ export default function RegisterFullTimePage() {
                 <label>Driving License <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input type="file" accept="image/*,application/pdf" onChange={(e) => handleFileChange(e, 'licenseDoc')} style={{ fontSize: '0.85rem', marginTop: 8 }} />
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>Photo or PDF of your driving license (front &amp; back)</p>
+              </div>
+
+              {/* Light Bill (optional) */}
+              <div className="form-group">
+                <label>Address Proof - Light Bill (Optional)</label>
+                <input type="file" accept="image/*,application/pdf" onChange={(e) => handleFileChange(e, 'addressProofDoc')} style={{ fontSize: '0.85rem', marginTop: 8 }} />
+                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>Recent electricity bill showing your address</p>
               </div>
 
               {/* Emergency Contact */}
@@ -547,7 +558,8 @@ export default function RegisterFullTimePage() {
               </div>
               <div className="form-group">
                 <label>Passbook Photo <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <input type="file" accept="image/*,application/pdf" onChange={(e) => handleFileChange(e, 'passbookDoc')} style={{ fontSize: '0.85rem', marginTop: 8 }} />
+                <MultiFileInput id="passbook-files" files={files.passbookDoc} inputStyle={{ fontSize: '0.85rem', marginTop: 8 }}
+                  onChange={update => setFiles(prev => ({ ...prev, passbookDoc: update(prev.passbookDoc) }))} />
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>First page of passbook showing name, account no. &amp; IFSC</p>
               </div>
             </div>

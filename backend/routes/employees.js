@@ -46,7 +46,7 @@ const Venue = require('../models/Venue');
 const OperationalManager = require('../models/OperationalManager');
 const { requireHRAuth, requireRole } = require('./hrAuth');
 const { requireDriverAuth } = require('./driverAuth');
-const { DOC_URL_FIELDS, FULL_TIME_DOCS, PART_TIME_DOCS, docStatus } = require('../utils/profileCompletion');
+const { DOC_URL_FIELDS, MULTI_DOC_FIELDS, FULL_TIME_DOCS, PART_TIME_DOCS, docStatus } = require('../utils/profileCompletion');
 
 const router = express.Router();
 
@@ -74,11 +74,22 @@ async function uploadFiles(files, spec, folder) {
   const out = {};
   for (const [field, [urlKey, publicId, resourceType]] of Object.entries(spec)) {
     if (files?.[field]?.[0]) {
-      const r = await uploadToStorage(files[field][0].buffer, folder, publicId, resourceType);
-      out[urlKey] = r.secure_url;
+      Object.assign(out, await uploadDoc(files[field], folder, [urlKey, publicId, resourceType]));
     }
   }
   return out;
+}
+
+// Upload the file(s) of one document and return the record fields to set
+async function uploadDoc(docFiles, folder, [urlKey, publicId, resourceType]) {
+  const listKey = MULTI_DOC_FIELDS[publicId];
+  const urls = [];
+  for (const [i, file] of (listKey ? docFiles : docFiles.slice(0, 1)).entries()) {
+    // The index keeps file names unique when several files are stored in the same millisecond
+    const r = await uploadToStorage(file.buffer, folder, i ? `${publicId}-${i + 1}` : publicId, resourceType);
+    urls.push(r.secure_url);
+  }
+  return { [urlKey]: urls[0], ...(listKey && { [listKey]: urls }) };
 }
 
 // Driving license and bank details are compulsory on the public registration forms
@@ -98,14 +109,21 @@ function bankDetailsError(data, files) {
   return null;
 }
 
+// Aadhar and passbook accept several images (front & back, multiple pages)
+const MAX_DOC_FILES = 5;
+const toMulterFields = spec => Object.entries(spec).map(([name, [, docKey]]) => ({
+  name, maxCount: MULTI_DOC_FIELDS[docKey] ? MAX_DOC_FILES : 1,
+}));
+
 const FT_DOC_SPEC = {
   aadharDoc: ['aadharDocUrl', 'aadhar', 'auto'],
   panDoc: ['panDocUrl', 'pan', 'auto'],
   photo: ['photoUrl', 'photo', 'image'],
   licenseDoc: ['licenseDocUrl', 'license', 'auto'],
   passbookDoc: ['passbookDocUrl', 'passbook', 'auto'],
+  addressProofDoc: ['addressProofDocUrl', 'addressProof', 'auto'],
 };
-const FT_DOC_FIELDS = Object.keys(FT_DOC_SPEC).map(name => ({ name, maxCount: 1 }));
+const FT_DOC_FIELDS = toMulterFields(FT_DOC_SPEC);
 
 const PT_DOC_SPEC = {
   aadharDoc: ['aadharDocUrl', 'aadhar', 'auto'],
@@ -115,7 +133,7 @@ const PT_DOC_SPEC = {
   panDoc: ['panDocUrl', 'pan', 'auto'],
   addressProofDoc: ['addressProofDocUrl', 'addressProof', 'auto'],
 };
-const PT_DOC_FIELDS = Object.keys(PT_DOC_SPEC).map(name => ({ name, maxCount: 1 }));
+const PT_DOC_FIELDS = toMulterFields(PT_DOC_SPEC);
 
 // Punching / leave are only for verified (full-time) or approved (part-time) drivers
 function requireActiveAccount(Model, okStatus, getId) {
@@ -151,6 +169,8 @@ function resetReviewsFor(rec, urls) {
 // Fields the client must never set directly
 function stripServerFields(body) {
   const { docReviews, documents, profileCompletion, id, password, isLoginEnabled, ...clean } = body;
+  // File links only ever come from our own uploads
+  [...Object.values(DOC_URL_FIELDS), ...Object.values(MULTI_DOC_FIELDS)].forEach(k => delete clean[k]);
   return clean;
 }
 
@@ -199,17 +219,17 @@ function driverUploadDocHandler(Model, validDocs, getId, folderBase, respKey) {
     try {
       const key = req.params.doc;
       if (!validDocs.includes(key)) return res.status(400).json({ message: 'Unknown document' });
-      if (!req.file) return res.status(400).json({ message: 'Please choose a file to upload' });
-      if (key === 'photo' && !req.file.mimetype.startsWith('image/')) return res.status(400).json({ message: 'Photograph must be an image' });
+      const docFiles = req.files || [];
+      if (!docFiles.length) return res.status(400).json({ message: 'Please choose a file to upload' });
+      if (docFiles.length > 1 && !MULTI_DOC_FIELDS[key]) return res.status(400).json({ message: 'Only one file can be uploaded for this document' });
+      if (key === 'photo' && !docFiles[0].mimetype.startsWith('image/')) return res.status(400).json({ message: 'Photograph must be an image' });
       const rec = await Model.findById(getId(req));
       if (!rec) return res.status(404).json({ message: 'Record not found' });
       const current = docStatus(rec, key);
       if (current !== 'missing' && current !== 'rejected') {
         return res.status(400).json({ message: 'Only rejected or missing documents can be uploaded again' });
       }
-      const [urlKey, publicId, resourceType] = DOC_UPLOAD_SPEC[key];
-      const r = await uploadToStorage(req.file.buffer, `${folderBase}/${rec.id}`, publicId, resourceType);
-      rec[urlKey] = r.secure_url;
+      Object.assign(rec, await uploadDoc(docFiles, `${folderBase}/${rec.id}`, DOC_UPLOAD_SPEC[key]));
       rec.docReviews = {
         ...(rec.docReviews || {}),
         [key]: { status: 'pending', remarks: '', resubmittedAt: new Date() },
@@ -244,7 +264,7 @@ router.post(
   upload.fields(FT_DOC_FIELDS),
   async (req, res) => {
     try {
-      const data = req.body;
+      const data = stripServerFields(req.body);
       const token = uuidv4();
 
       const bankError = bankDetailsError(data, req.files);
@@ -280,7 +300,7 @@ router.post(
   upload.fields(PT_DOC_FIELDS),
   async (req, res) => {
     try {
-      const data = req.body;
+      const data = stripServerFields(req.body);
       const token = uuidv4();
 
       const bankError = bankDetailsError(data, req.files);
@@ -435,7 +455,7 @@ router.get('/fulltime/:id([0-9a-fA-F]{24})', requireHRAuth, async (req, res) => 
   }
 });
 
-// HR: Create full-time employee directly
+// HR / accountant: Create full-time employee directly
 router.post(
   '/fulltime',
   requireHRAuth,
@@ -560,7 +580,7 @@ router.get('/parttime/:id([0-9a-fA-F]{24})', requireHRAuth, async (req, res) => 
   }
 });
 
-// HR: Create part-time driver directly
+// HR / accountant: Create part-time driver directly
 router.post(
   '/parttime',
   requireHRAuth,
@@ -1078,7 +1098,7 @@ router.get('/parttime/me', requirePartTimeDriverAuth, async (req, res) => {
 router.post(
   '/parttime/me/docs/:doc',
   requirePartTimeDriverAuth,
-  upload.single('file'),
+  upload.array('file', MAX_DOC_FILES),
   driverUploadDocHandler(PartTimeDriver, PART_TIME_DOCS, req => req.ptDriver.id, 'growmore/parttime', 'driver')
 );
 
@@ -1205,8 +1225,17 @@ router.get('/fulltime/me', requireDriverAuth, async (req, res) => {
 router.post(
   '/fulltime/me/docs/:doc',
   requireDriverAuth,
-  upload.single('file'),
+  upload.array('file', MAX_DOC_FILES),
   driverUploadDocHandler(Employee, FULL_TIME_DOCS, req => req.driver.id, 'growmore/fulltime', 'employee')
 );
+
+// Rejected uploads (too large, too many, wrong type) answer with JSON like every other error
+router.use((err, req, res, next) => {
+  const messages = {
+    LIMIT_FILE_SIZE: 'Each file must be smaller than 10MB',
+    LIMIT_UNEXPECTED_FILE: `Too many files. Aadhar and passbook accept up to ${MAX_DOC_FILES}, other documents accept one`,
+  };
+  return res.status(400).json({ message: messages[err.code] || err.message || 'Upload failed' });
+});
 
 module.exports = router;

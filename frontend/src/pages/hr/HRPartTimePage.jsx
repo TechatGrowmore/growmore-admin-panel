@@ -1,23 +1,27 @@
 import { useState, useEffect } from 'react';
 import LazyPhoto from '../../components/LazyPhoto';
 import ProfileCompletion from '../../components/ProfileCompletion';
-import DocumentsPanel, { reviewDocument } from '../../components/DocumentsPanel';
+import DocumentsPanel, { DocLinks, reviewDocument } from '../../components/DocumentsPanel';
+import MultiFileInput from '../../components/MultiFileInput';
 import { compressImage } from '../../utils/compressImage';
 
 const PT_SKIP_KEYS = ['id', 'docReviews', 'documents', 'profileCompletion', 'createdAt', 'updatedAt', 'status',
   'photoUrl', 'aadharDocUrl', 'licenseDocUrl', 'passbookDocUrl', 'panDocUrl', 'addressProofDocUrl', 'fullName', 'registrationDate',
   'rejectionRemarks', 'isLoginEnabled', 'publicFormToken', 'submittedViaPublicForm', 'punchToken'];
 
+// [form field, label, saved URL key, accept, allows several files]
 const PT_FILE_FIELDS = [
   ['photo', 'Photograph', 'photoUrl', 'image/*'],
-  ['aadharDoc', 'Aadhar Document', 'aadharDocUrl', 'image/*,application/pdf'],
+  ['aadharDoc', 'Aadhar Document', 'aadharDocUrl', 'image/*,application/pdf', true],
   ['licenseDoc', 'Driving License', 'licenseDocUrl', 'image/*,application/pdf'],
-  ['passbookDoc', 'Bank Passbook', 'passbookDocUrl', 'image/*,application/pdf'],
+  ['passbookDoc', 'Bank Passbook', 'passbookDocUrl', 'image/*,application/pdf', true],
   ['panDoc', 'PAN Card (Optional)', 'panDocUrl', 'image/*,application/pdf'],
   ['addressProofDoc', 'Address Proof - Light Bill (Optional)', 'addressProofDocUrl', 'image/*,application/pdf'],
 ];
 
-function PartTimeModal({ driver, onClose, onSave, onChanged }) {
+const FILE_INPUT_STYLE = { padding: 8, background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', width: '100%', fontSize: '0.8rem' };
+
+export function PartTimeModal({ driver, onClose, onSave, onChanged }) {
   const [rec, setRec] = useState(driver || null);
   const [form, setForm] = useState({
     firstName: '', lastName: '', phone: '', email: '', aadharNumber: '', panNumber: '', address: '',
@@ -43,7 +47,7 @@ function PartTimeModal({ driver, onClose, onSave, onChanged }) {
         if (PT_SKIP_KEYS.includes(k) || v === null || v === undefined || typeof v === 'object') return;
         fd.append(k, v);
       });
-      Object.entries(files).forEach(([k, v]) => { if (v) fd.append(k, v); });
+      Object.entries(files).forEach(([k, v]) => { [].concat(v || []).forEach(file => fd.append(k, file)); });
 
       const url = driver?.id ? `/api/employees/parttime/${driver.id}` : '/api/employees/parttime';
       const method = driver?.id ? 'PUT' : 'POST';
@@ -93,12 +97,16 @@ function PartTimeModal({ driver, onClose, onSave, onChanged }) {
             {[['bankName', 'Bank Name'], ['bankAccountHolderName', 'Account Holder Name'], ['bankAccountNumber', 'Account Number'],
               ['bankIfsc', 'IFSC Code'], ['bankBranchName', 'Branch Name']].map(field)}
             {title('Documents')}
-            {PT_FILE_FIELDS.map(([name, label, urlKey, accept]) => (
+            {PT_FILE_FIELDS.map(([name, label, urlKey, accept, multiple]) => (
               <div className="form-group" key={name} style={{ margin: 0 }}>
                 <label>{label}</label>
-                <input type="file" name={name} accept={accept} onChange={handleFile}
-                  style={{ padding: 8, background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', width: '100%', fontSize: '0.8rem' }} />
-                {driver?.[urlKey] && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4 }}>A file is already uploaded. Choosing a new one resets its approval.</div>}
+                {multiple ? (
+                  <MultiFileInput files={files[name]} inputStyle={FILE_INPUT_STYLE}
+                    onChange={update => setFiles(f => ({ ...f, [name]: update(f[name]) }))} />
+                ) : (
+                  <input type="file" name={name} accept={accept} onChange={handleFile} style={FILE_INPUT_STYLE} />
+                )}
+                {driver?.[urlKey] && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4 }}>{multiple ? 'Files are already uploaded. Choosing new ones replaces all of them and resets the approval.' : 'A file is already uploaded. Choosing a new one resets its approval.'}</div>}
               </div>
             ))}
             {driver?.id && rec?.documents && (
@@ -225,7 +233,7 @@ export default function HRPartTimePage() {
                     {d.email && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{d.email}</div>}
                   </td>
                   <td>{d.phone}</td>
-                  <td>{d.aadharDocUrl ? <a href={d.aadharDocUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', fontSize: '0.8rem' }}>View Doc ↗</a> : <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>
+                  <td>{d.aadharDocUrl ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><DocLinks doc={d.documents?.find(x => x.key === 'aadhar')} style={{ color: 'var(--accent)', fontSize: '0.8rem' }} /></div> : <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>
                   <td><LazyPhoto src={d.photoUrl} size={90} /></td>
                   <td><ProfileCompletion completion={d.profileCompletion} showMissing compact /></td>
                   <td>{statusBadge(d.status)}</td>

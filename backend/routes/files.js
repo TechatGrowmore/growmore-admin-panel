@@ -21,7 +21,7 @@ function verify(token, secret) {
   try { return jwt.verify(token, secret); } catch { return null; }
 }
 
-const hasUrl = (doc, url) => !!doc && Object.values(doc.toObject()).some(v => v === url);
+const hasUrl = (doc, url) => !!doc && Object.values(doc.toObject()).some(v => v === url || (Array.isArray(v) && v.includes(url)));
 
 router.get('/*', async (req, res) => {
   try {

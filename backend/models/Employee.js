@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { FULL_TIME_FIELDS, FULL_TIME_DOCS, computeCompletion, buildDocuments } = require('../utils/profileCompletion');
+const { FULL_TIME_FIELDS, FULL_TIME_DOCS, FULL_TIME_OPTIONAL_DOCS, computeCompletion, buildDocuments } = require('../utils/profileCompletion');
 
 const employeeSchema = new mongoose.Schema(
   {
@@ -33,6 +33,10 @@ const employeeSchema = new mongoose.Schema(
     panDocUrl: { type: String, default: '' }, // Cloudinary URL
     photoUrl: { type: String, default: '' }, // Profile photo
     licenseDocUrl: { type: String, default: '' }, // Cloudinary URL
+    // Aadhar and passbook can have several images. The *DocUrl field holds the first one.
+    aadharDocUrls: { type: [String], default: [] },
+    passbookDocUrls: { type: [String], default: [] },
+    addressProofDocUrl: { type: String, default: '' }, // Optional: light bill. Not part of profile completion.
     // Per-document review: { [docKey]: { status, remarks, reviewedBy, reviewedByRole, reviewedAt } }
     docReviews: { type: mongoose.Schema.Types.Mixed, default: {} },
 
@@ -104,7 +108,7 @@ employeeSchema.virtual('profileCompletion').get(function () {
 });
 
 employeeSchema.virtual('documents').get(function () {
-  return buildDocuments(this, FULL_TIME_DOCS);
+  return buildDocuments(this, FULL_TIME_DOCS, FULL_TIME_OPTIONAL_DOCS);
 });
 
 // Virtual: full name

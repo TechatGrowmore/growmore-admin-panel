@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import LazyPhoto from '../../components/LazyPhoto';
 import ProfileCompletion from '../../components/ProfileCompletion';
-import DocumentsPanel, { reviewDocument } from '../../components/DocumentsPanel';
+import DocumentsPanel, { DocLinks, reviewDocument } from '../../components/DocumentsPanel';
+import { EmployeeModal } from '../hr/HREmployeesPage';
+import { PartTimeModal } from '../hr/HRPartTimePage';
 
 export default function AccountantEmployeesPage() {
   const [employees, setEmployees] = useState([]);
@@ -17,24 +19,35 @@ export default function AccountantEmployeesPage() {
   const [docTarget, setDocTarget] = useState(null); // { kind, rec }
   const [docBusy, setDocBusy] = useState('');
   const [docError, setDocError] = useState('');
+  const [adding, setAdding] = useState(''); // '' | 'fulltime' | 'parttime'
+  const [toast, setToast] = useState('');
+
+  const load = async () => {
+    const [ftRes, ptRes, supRes] = await Promise.all([
+      fetch('/api/employees/fulltime', { credentials: 'include' }),
+      fetch('/api/employees/parttime', { credentials: 'include' }),
+      fetch('/api/employees/supervisors', { credentials: 'include' }),
+    ]);
+    if (ftRes.ok) { const d = await ftRes.json(); setEmployees(d.employees || []); }
+    if (ptRes.ok) { const d = await ptRes.json(); setPartTime(d.drivers || []); }
+    if (supRes.ok) { const d = await supRes.json(); setSupervisors(d.supervisors || []); }
+    setLoading(false);
+  };
 
   useEffect(() => {
-    const load = async () => {
-      const [ftRes, ptRes, supRes] = await Promise.all([
-        fetch('/api/employees/fulltime', { credentials: 'include' }),
-        fetch('/api/employees/parttime', { credentials: 'include' }),
-        fetch('/api/employees/supervisors', { credentials: 'include' }),
-      ]);
-      if (ftRes.ok) { const d = await ftRes.json(); setEmployees(d.employees || []); }
-      if (ptRes.ok) { const d = await ptRes.json(); setPartTime(d.drivers || []); }
-      if (supRes.ok) { const d = await supRes.json(); setSupervisors(d.supervisors || []); }
-      setLoading(false);
-    };
     load();
     // refresh when returning to this tab so HR-side deletions / changes show up
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
   }, []);
+
+  const handleAdded = (kind) => {
+    setAdding('');
+    setTab(kind);
+    setToast(kind === 'fulltime' ? 'Full-time driver added. Verify them from the Verification Queue.' : 'Part-time driver added.');
+    setTimeout(() => setToast(''), 4000);
+    load();
+  };
 
   const viewEmployee = async (emp) => {
     setSelectedEmp(emp); setDetailLoading(true);
@@ -76,9 +89,17 @@ export default function AccountantEmployeesPage() {
 
   return (
     <div>
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: '1.4rem', fontWeight: 800 }}>Registered Drivers &amp; Supervisors</h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>View-only: drivers and operational supervisors directory</p>
+      {toast && <div className="toast-container"><div className="toast toast-success">{toast}</div></div>}
+
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
+        <div>
+          <h1 style={{ fontSize: '1.4rem', fontWeight: 800 }}>Registered Drivers &amp; Supervisors</h1>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Add drivers and view the drivers and supervisors directory</p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn-primary" style={{ width: 'auto', padding: '10px 20px' }} onClick={() => setAdding('fulltime')}>+ Add Full-Time Driver</button>
+          <button className="btn-primary" style={{ width: 'auto', padding: '10px 20px' }} onClick={() => setAdding('parttime')}>+ Add Part-Time Driver</button>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
@@ -141,7 +162,7 @@ export default function AccountantEmployeesPage() {
                 <td>{i + 1}</td>
                 <td><strong>{d.firstName} {d.lastName}</strong></td>
                 <td>{d.phone}</td>
-                <td>{d.aadharDocUrl ? <a href={d.aadharDocUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', fontSize: '0.8rem' }}>View ↗</a> : '—'}</td>
+                <td>{d.aadharDocUrl ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><DocLinks doc={d.documents?.find(x => x.key === 'aadhar')} style={{ color: 'var(--accent)', fontSize: '0.8rem' }} /></div> : '—'}</td>
                 <td><LazyPhoto src={d.photoUrl} size={90} /></td>
                 <td><ProfileCompletion completion={d.profileCompletion} showMissing compact /></td>
                 <td style={{ fontSize: '0.78rem' }}>{new Date(d.registrationDate || d.createdAt).toLocaleDateString('en-IN')}</td>
@@ -187,6 +208,9 @@ export default function AccountantEmployeesPage() {
           </tbody>
         </table>
       </div>
+
+      {adding === 'fulltime' && <EmployeeModal emp={null} onClose={() => setAdding('')} onSave={() => handleAdded('fulltime')} />}
+      {adding === 'parttime' && <PartTimeModal driver={null} onClose={() => setAdding('')} onSave={() => handleAdded('parttime')} />}
 
       {selectedEmp && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setSelectedEmp(null)}>

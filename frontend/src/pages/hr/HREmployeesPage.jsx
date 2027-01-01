@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import ProfileCompletion from '../../components/ProfileCompletion';
 import LazyPhoto from '../../components/LazyPhoto';
 import DocumentsPanel, { reviewDocument } from '../../components/DocumentsPanel';
+import MultiFileInput from '../../components/MultiFileInput';
 import { compressImage } from '../../utils/compressImage';
 
 const INDIAN_STATES = ['Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Delhi','Chandigarh','Puducherry'];
@@ -19,20 +20,22 @@ const EMPTY_FORM = {
 
 // Server-computed / read-only values that must not be sent back
 const SKIP_KEYS = ['id', 'docReviews', 'documents', 'profileCompletion', 'createdAt', 'updatedAt', 'status',
-  'photoUrl', 'aadharDocUrl', 'panDocUrl', 'licenseDocUrl', 'passbookDocUrl', 'fullName',
+  'photoUrl', 'aadharDocUrl', 'panDocUrl', 'licenseDocUrl', 'passbookDocUrl', 'addressProofDocUrl', 'fullName',
   'rejectionRemarks', 'verifiedBy', 'verifiedAt', 'isLoginEnabled', 'publicFormToken', 'submittedViaPublicForm', 'declarationDate'];
 
+// [form field, label, saved URL key, accept, allows several files]
 const FILE_FIELDS = [
   ['photo', 'Profile Photo', 'photoUrl', 'image/*'],
-  ['aadharDoc', 'Aadhar Document', 'aadharDocUrl', 'image/*,application/pdf'],
+  ['aadharDoc', 'Aadhar Document', 'aadharDocUrl', 'image/*,application/pdf', true],
   ['panDoc', 'PAN Document', 'panDocUrl', 'image/*,application/pdf'],
   ['licenseDoc', 'Driving License', 'licenseDocUrl', 'image/*,application/pdf'],
-  ['passbookDoc', 'Bank Passbook', 'passbookDocUrl', 'image/*,application/pdf'],
+  ['passbookDoc', 'Bank Passbook', 'passbookDocUrl', 'image/*,application/pdf', true],
+  ['addressProofDoc', 'Address Proof - Light Bill (Optional)', 'addressProofDocUrl', 'image/*,application/pdf'],
 ];
 
 const FILE_INPUT_STYLE = { padding: 8, background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', width: '100%', fontSize: '0.8rem' };
 
-function EmployeeModal({ emp, onClose, onSave, onChanged }) {
+export function EmployeeModal({ emp, onClose, onSave, onChanged }) {
   const [rec, setRec] = useState(emp || null); // latest server copy (documents + completion)
   const [form, setForm] = useState({ ...EMPTY_FORM, ...emp, dob: emp?.dob?.split('T')[0] || '', joiningDate: emp?.joiningDate?.split('T')[0] || '' });
   const [files, setFiles] = useState({});
@@ -68,7 +71,7 @@ function EmployeeModal({ emp, onClose, onSave, onChanged }) {
         fd.append(k, v);
       });
       if (submitForVerification) fd.append('submitForVerification', 'true');
-      Object.entries(files).forEach(([k, v]) => { if (v) fd.append(k, v); });
+      Object.entries(files).forEach(([k, v]) => { [].concat(v || []).forEach(file => fd.append(k, file)); });
 
       const url = emp?.id ? `/api/employees/fulltime/${emp.id}` : '/api/employees/fulltime';
       const method = emp?.id ? 'PUT' : 'POST';
@@ -187,11 +190,16 @@ function EmployeeModal({ emp, onClose, onSave, onChanged }) {
             <div style={grid}>
               {text('aadharNumber', 'Aadhar Number')}
               {text('panNumber', 'PAN Number')}
-              {FILE_FIELDS.map(([name, label, urlKey, accept]) => (
+              {FILE_FIELDS.map(([name, label, urlKey, accept, multiple]) => (
                 <div className="form-group" key={name} style={{ margin: 0 }}>
                   <label>{label}</label>
-                  <input type="file" name={name} accept={accept} onChange={handleFile} style={FILE_INPUT_STYLE} />
-                  {emp?.[urlKey] && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4 }}>A file is already uploaded. Choosing a new one resets its approval.</div>}
+                  {multiple ? (
+                    <MultiFileInput files={files[name]} inputStyle={FILE_INPUT_STYLE}
+                      onChange={update => setFiles(f => ({ ...f, [name]: update(f[name]) }))} />
+                  ) : (
+                    <input type="file" name={name} accept={accept} onChange={handleFile} style={FILE_INPUT_STYLE} />
+                  )}
+                  {emp?.[urlKey] && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4 }}>{multiple ? 'Files are already uploaded. Choosing new ones replaces all of them and resets the approval.' : 'A file is already uploaded. Choosing a new one resets its approval.'}</div>}
                 </div>
               ))}
               {emp?.id && rec?.documents && (

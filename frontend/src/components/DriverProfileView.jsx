@@ -6,7 +6,7 @@ import { compressImage } from '../utils/compressImage';
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN') : '');
 const join = (...parts) => parts.filter(Boolean).join(', ');
 
-function sectionsFor(kind, r) {
+export function sectionsFor(kind, r) {
   if (kind === 'fulltime') {
     return [
       ['Personal Details', [

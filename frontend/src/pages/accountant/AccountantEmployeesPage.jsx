@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import LazyPhoto from '../../components/LazyPhoto';
 import ProfileCompletion from '../../components/ProfileCompletion';
-import DocumentsPanel, { DocLinks, reviewDocument } from '../../components/DocumentsPanel';
+import DriverDetailsModal from '../../components/DriverDetailsModal';
+import { DocLinks, reviewDocument } from '../../components/DocumentsPanel';
 import { EmployeeModal } from '../hr/HREmployeesPage';
 import { PartTimeModal } from '../hr/HRPartTimePage';
 
@@ -16,10 +17,10 @@ export default function AccountantEmployeesPage() {
   const [empPunches, setEmpPunches] = useState([]);
   const [empLeaves, setEmpLeaves] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [docTarget, setDocTarget] = useState(null); // { kind, rec }
+  const [details, setDetails] = useState(null); // { kind, rec }
   const [docBusy, setDocBusy] = useState('');
   const [docError, setDocError] = useState('');
-  const [adding, setAdding] = useState(''); // '' | 'fulltime' | 'parttime'
+  const [form, setForm] = useState(null); // add / edit form: { kind, rec } (rec is null when adding)
   const [toast, setToast] = useState('');
 
   const load = async () => {
@@ -41,13 +42,23 @@ export default function AccountantEmployeesPage() {
     return () => window.removeEventListener('focus', load);
   }, []);
 
-  const handleAdded = (kind) => {
-    setAdding('');
+  const handleSaved = () => {
+    const { kind, rec } = form;
+    setForm(null);
     setTab(kind);
-    setToast(kind === 'fulltime' ? 'Full-time driver added. Verify them from the Verification Queue.' : 'Part-time driver added.');
+    setToast(rec ? 'Driver details updated.'
+      : kind === 'fulltime' ? 'Full-time driver added. Verify them from the Verification Queue.' : 'Part-time driver added.');
     setTimeout(() => setToast(''), 4000);
     load();
   };
+
+  const openDetails = (kind, rec) => { setDocError(''); setDetails({ kind, rec }); };
+  const driverName = (kind, rec) => (
+    <button type="button" title="View all details" onClick={() => openDetails(kind, rec)}
+      style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', fontWeight: 700, color: 'var(--accent)', cursor: 'pointer', textAlign: 'left' }}>
+      {rec.firstName} {rec.lastName}
+    </button>
+  );
 
   const viewEmployee = async (emp) => {
     setSelectedEmp(emp); setDetailLoading(true);
@@ -61,13 +72,13 @@ export default function AccountantEmployeesPage() {
   };
 
   const reviewDoc = async (docKey, status, remarks) => {
-    const { kind, rec } = docTarget;
+    const { kind, rec } = details;
     setDocBusy(docKey); setDocError('');
     try {
       const updated = await reviewDocument(kind, rec.id, docKey, status, remarks);
       const swap = list => list.map(x => (x.id === updated.id ? updated : x));
       if (kind === 'fulltime') setEmployees(swap); else setPartTime(swap);
-      setDocTarget({ kind, rec: updated });
+      setDetails({ kind, rec: updated });
     } catch (err) { setDocError(err.message); } finally { setDocBusy(''); }
   };
 
@@ -94,11 +105,11 @@ export default function AccountantEmployeesPage() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div>
           <h1 style={{ fontSize: '1.4rem', fontWeight: 800 }}>Registered Drivers &amp; Supervisors</h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Add drivers and view the drivers and supervisors directory</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Add and edit drivers. Click a driver to see all their details.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn-primary" style={{ width: 'auto', padding: '10px 20px' }} onClick={() => setAdding('fulltime')}>+ Add Full-Time Driver</button>
-          <button className="btn-primary" style={{ width: 'auto', padding: '10px 20px' }} onClick={() => setAdding('parttime')}>+ Add Part-Time Driver</button>
+          <button className="btn-primary" style={{ width: 'auto', padding: '10px 20px' }} onClick={() => setForm({ kind: 'fulltime', rec: null })}>+ Add Full-Time Driver</button>
+          <button className="btn-primary" style={{ width: 'auto', padding: '10px 20px' }} onClick={() => setForm({ kind: 'parttime', rec: null })}>+ Add Part-Time Driver</button>
         </div>
       </div>
 
@@ -122,10 +133,10 @@ export default function AccountantEmployeesPage() {
         <table className="data-table">
           <thead>
             {tab === 'fulltime' && (
-              <tr><th>#</th><th>Name</th><th>Phone</th><th>Designation</th><th>Profile</th><th>Status</th><th>Action</th></tr>
+              <tr><th>#</th><th>Name</th><th>Phone</th><th>Designation</th><th>Profile</th><th>Status</th><th>Actions</th></tr>
             )}
             {tab === 'parttime' && (
-              <tr><th>#</th><th>Name</th><th>Phone</th><th>Aadhar Doc</th><th>Photo</th><th>Profile</th><th>Registered</th><th>Status</th><th>Documents</th></tr>
+              <tr><th>#</th><th>Name</th><th>Phone</th><th>Aadhar Doc</th><th>Photo</th><th>Profile</th><th>Registered</th><th>Status</th><th>Actions</th></tr>
             )}
             {tab === 'supervisors' && (
               <tr><th>#</th><th>Name</th><th>Username</th><th>Phone</th><th>Assigned Sites</th><th>Status</th></tr>
@@ -144,30 +155,38 @@ export default function AccountantEmployeesPage() {
                         {emp.firstName?.[0]}
                       </div>
                     )}
-                    <strong>{emp.firstName} {emp.lastName}</strong>
+                    {driverName('fulltime', emp)}
                   </div>
                 </td>
                 <td>{emp.phone}</td>
                 <td>{emp.designation || 'Driver'}</td>
                 <td><ProfileCompletion completion={emp.profileCompletion} showMissing compact /></td>
                 <td>{statusBadge(emp.status)}</td>
-                <td style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn-secondary btn-small" onClick={() => viewEmployee(emp)}>View History</button>
-                  <button className="btn-secondary btn-small" onClick={() => { setDocError(''); setDocTarget({ kind: 'fulltime', rec: emp }); }}>Documents</button>
+                <td>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button className="btn-secondary btn-small" onClick={() => openDetails('fulltime', emp)}>View Details</button>
+                    <button className="btn-secondary btn-small" onClick={() => setForm({ kind: 'fulltime', rec: emp })}>Edit</button>
+                    <button className="btn-secondary btn-small" onClick={() => viewEmployee(emp)}>View History</button>
+                  </div>
                 </td>
               </tr>
             ))}
             {tab === 'parttime' && filter(partTime).map((d, i) => (
               <tr key={d.id}>
                 <td>{i + 1}</td>
-                <td><strong>{d.firstName} {d.lastName}</strong></td>
+                <td>{driverName('parttime', d)}</td>
                 <td>{d.phone}</td>
                 <td>{d.aadharDocUrl ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><DocLinks doc={d.documents?.find(x => x.key === 'aadhar')} style={{ color: 'var(--accent)', fontSize: '0.8rem' }} /></div> : '—'}</td>
                 <td><LazyPhoto src={d.photoUrl} size={90} /></td>
                 <td><ProfileCompletion completion={d.profileCompletion} showMissing compact /></td>
                 <td style={{ fontSize: '0.78rem' }}>{new Date(d.registrationDate || d.createdAt).toLocaleDateString('en-IN')}</td>
                 <td>{statusBadge(d.status)}</td>
-                <td><button className="btn-secondary btn-small" onClick={() => { setDocError(''); setDocTarget({ kind: 'parttime', rec: d }); }}>Documents</button></td>
+                <td>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button className="btn-secondary btn-small" onClick={() => openDetails('parttime', d)}>View Details</button>
+                    <button className="btn-secondary btn-small" onClick={() => setForm({ kind: 'parttime', rec: d })}>Edit</button>
+                  </div>
+                </td>
               </tr>
             ))}
             {tab === 'supervisors' && filter(supervisors, 'name').map((s, i) => (
@@ -209,8 +228,8 @@ export default function AccountantEmployeesPage() {
         </table>
       </div>
 
-      {adding === 'fulltime' && <EmployeeModal emp={null} onClose={() => setAdding('')} onSave={() => handleAdded('fulltime')} />}
-      {adding === 'parttime' && <PartTimeModal driver={null} onClose={() => setAdding('')} onSave={() => handleAdded('parttime')} />}
+      {form?.kind === 'fulltime' && <EmployeeModal emp={form.rec} onClose={() => setForm(null)} onSave={handleSaved} onChanged={load} />}
+      {form?.kind === 'parttime' && <PartTimeModal driver={form.rec} onClose={() => setForm(null)} onSave={handleSaved} onChanged={load} />}
 
       {selectedEmp && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setSelectedEmp(null)}>
@@ -257,20 +276,10 @@ export default function AccountantEmployeesPage() {
         </div>
       )}
 
-      {docTarget && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setDocTarget(null)}>
-          <div className="modal-content" style={{ maxWidth: 560 }}>
-            <div className="modal-header">
-              <h2>{docTarget.rec.firstName} {docTarget.rec.lastName} — Documents</h2>
-              <button className="modal-close" onClick={() => setDocTarget(null)}>✕</button>
-            </div>
-            <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-              {docError && <div className="login-error" style={{ marginBottom: 12 }}>{docError}</div>}
-              <ProfileCompletion completion={docTarget.rec.profileCompletion} showMissing />
-              <DocumentsPanel documents={docTarget.rec.documents} mode="review" onReview={reviewDoc} busyKey={docBusy} />
-            </div>
-          </div>
-        </div>
+      {details && (
+        <DriverDetailsModal kind={details.kind} rec={details.rec} onClose={() => setDetails(null)}
+          onEdit={() => { setForm(details); setDetails(null); }}
+          onReview={reviewDoc} busyKey={docBusy} error={docError} />
       )}
     </div>
   );

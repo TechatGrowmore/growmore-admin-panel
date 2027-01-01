@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 import ProfileCompletion from '../../components/ProfileCompletion';
+import DriverDetailsModal from '../../components/DriverDetailsModal';
+import { EmployeeModal } from '../hr/HREmployeesPage';
 import DocumentsPanel, { reviewDocument } from '../../components/DocumentsPanel';
 
 export default function AccountantVerificationPage() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedEmp, setSelectedEmp] = useState(null);
+  const [editEmp, setEditEmp] = useState(null);
   const [docBusy, setDocBusy] = useState('');
   const [remarks, setRemarks] = useState('');
   const [rejectModal, setRejectModal] = useState(null);
@@ -24,6 +27,16 @@ export default function AccountantVerificationPage() {
   };
 
   useEffect(() => { load(); }, []);
+
+  const reviewDoc = async (id, key, status, docRemarks) => {
+    setDocBusy(key);
+    try {
+      const updated = await reviewDocument('fulltime', id, key, status, docRemarks);
+      setEmployees(list => list.map(e => (e.id === updated.id ? updated : e)));
+      setSelectedEmp(cur => (cur?.id === updated.id ? updated : cur));
+    } catch (err) { showToast(err.message, 'error'); }
+    finally { setDocBusy(''); }
+  };
 
   const handleVerify = async (id) => {
     const res = await fetch(`/api/employees/fulltime/${id}/verify`, { method: 'POST', credentials: 'include' });
@@ -106,14 +119,7 @@ export default function AccountantVerificationPage() {
                   <div style={{ marginTop: 12 }}>
                     <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>Documents</div>
                     <DocumentsPanel documents={emp.documents} mode="review" busyKey={docBusy}
-                      onReview={async (key, status, remarks) => {
-                        setDocBusy(key);
-                        try {
-                          const updated = await reviewDocument('fulltime', emp.id, key, status, remarks);
-                          setEmployees(list => list.map(e => (e.id === updated.id ? updated : e)));
-                        } catch (err) { showToast(err.message, 'error'); }
-                        finally { setDocBusy(''); }
-                      }} />
+                      onReview={(key, status, docRemarks) => reviewDoc(emp.id, key, status, docRemarks)} />
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
@@ -125,11 +131,23 @@ export default function AccountantVerificationPage() {
                     padding: '10px 20px', background: 'var(--danger-bg)', color: 'var(--danger)',
                     border: '1px solid var(--danger)', borderRadius: 'var(--radius-md)', fontWeight: 700, cursor: 'pointer', fontSize: '0.88rem',
                   }}>❌ Reject</button>
+                  <button className="btn-secondary" onClick={() => setSelectedEmp(emp)}>All Details</button>
+                  <button className="btn-secondary" onClick={() => setEditEmp(emp)}>Edit</button>
                 </div>
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {selectedEmp && (
+        <DriverDetailsModal kind="fulltime" rec={selectedEmp} onClose={() => setSelectedEmp(null)}
+          onEdit={() => { setEditEmp(selectedEmp); setSelectedEmp(null); }}
+          onReview={(key, status, docRemarks) => reviewDoc(selectedEmp.id, key, status, docRemarks)} busyKey={docBusy} />
+      )}
+      {editEmp && (
+        <EmployeeModal emp={editEmp} onClose={() => { setEditEmp(null); load(); }}
+          onSave={() => { setEditEmp(null); showToast('Driver details updated.'); load(); }} />
       )}
 
       {/* Reject modal */}
